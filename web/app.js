@@ -2345,6 +2345,22 @@
       targets: ['A1', 'B1', 'A2', 'B2'],
     },
     {
+      id: 'capture-double',
+      title: '黑先 · 连续提两处白子',
+      goal: '先提左边两子，再提右边两子',
+      player: 'B',
+      black: ['C3', 'D3', 'C5', 'D5', 'B4', 'C9', 'D9', 'C11', 'D11', 'B10'],
+      white: ['C4', 'D4', 'C10', 'D10'],
+      tree: {
+        player: 'E4',
+        reply: 'A1',
+        next: { player: 'E10', reply: '', next: null },
+      },
+      wrongReply: 'E4',
+      goalType: 'capture',
+      targets: ['C4', 'D4', 'C10', 'D10'],
+    },
+    {
       id: 'live-straight-three',
       title: '黑先 · 直三做活',
       goal: '让黑棋做出两只眼',
