@@ -229,7 +229,12 @@
             </div>
             <button class="lifenet-toggle" id="lifeNetToggle" type="button" aria-pressed="false">显示</button>
           </div>
-          <p class="lifenet-summary" id="lifeNetSummary">打开后显示每块棋的活/死概率</p>
+          <p class="lifenet-summary" id="lifeNetSummary">打开后显示空点控制度与棋块活/死概率</p>
+          <p class="lifenet-legend">
+            <span class="life-diamond is-black"></span>黑控
+            <span class="life-diamond is-white"></span>白控
+            <span>菱形越大控制越强 · ≥56% 显示</span>
+          </p>
           <div class="lifenet-groups" id="lifeNetGroups"></div>
           <p class="lifenet-note" id="lifeNetMeta">实验模型 · 仅作参考，不参与落子</p>
         </section>
@@ -451,7 +456,7 @@
         <article>
           <span class="help-num">15</span>
           <h3>死活顾问</h3>
-          <p>点棋盘下方「死活」：每块棋会标出活/未/死，橙色圆环是关键点；右侧卡片显示概率、置信度、版本和对练战绩。它是实验模型，只作参考，不参与落子。</p>
+          <p>点棋盘下方「死活」：空点会按黑/白控制度画出不同大小的菱形，菱形越大控制越强，默认只显示 ≥56% 的点；右侧卡片同时列出每块棋的活/未/死概率。9 路是原模型，13/19 路是启发式扩展，只作参考，不参与落子。</p>
         </article>
         <article>
           <span class="help-num">16</span>

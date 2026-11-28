@@ -1390,6 +1390,36 @@ body.is-muted .sound-off {
   line-height: 1.5;
 }
 
+.lifenet-legend {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px 7px;
+  margin: 0 0 8px;
+  color: var(--muted-2);
+  font-size: 8px;
+  letter-spacing: 0.02em;
+}
+
+.life-diamond {
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  margin-left: 2px;
+  transform: rotate(45deg);
+  border: 1px solid rgba(240, 209, 150, 0.28);
+}
+
+.life-diamond.is-black {
+  background: rgba(18, 26, 18, 0.82);
+  border-color: rgba(240, 209, 150, 0.38);
+}
+
+.life-diamond.is-white {
+  background: rgba(255, 250, 236, 0.92);
+  border-color: rgba(58, 42, 20, 0.55);
+}
+
 .lifenet-groups {
   display: flex;
   flex-direction: column;

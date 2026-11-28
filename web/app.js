@@ -2512,12 +2512,61 @@
     ]);
   }
 
+  const CONTROL_THRESHOLD = 0.56;
+
+  function computeControlMap(g) {
+    const geo = g.geo;
+    const n = geo.n;
+    const values = new Float32Array(n);
+    const stones = [];
+    for (let i = 0; i < n; i++) {
+      const color = g.board[i];
+      if (!color) continue;
+      stones.push({ x: geo.xs[i], y: geo.ys[i], color: color });
+      values[i] = color === HUMAN ? 1 : -1;
+    }
+    if (!stones.length) {
+      return { values: values, threshold: CONTROL_THRESHOLD, count: 0, sigma: 0 };
+    }
+
+    // 软控制度：以棋子为影响源做距离衰减，再按总影响力收敛。
+    // 不是目数，也不是死活概率；它回答“这个空点更靠近哪一方的势力”。
+    const sigma = g.size >= 19 ? 2.2 : g.size >= 13 ? 2.1 : 2.0;
+    const cutoff = sigma * 4;
+    const cutoffSq = cutoff * cutoff;
+    const denom = 2 * sigma * sigma;
+    let count = 0;
+    for (let i = 0; i < n; i++) {
+      if (g.board[i] !== Go.EMPTY) continue;
+      const x = geo.xs[i];
+      const y = geo.ys[i];
+      let black = 0;
+      let white = 0;
+      for (let k = 0; k < stones.length; k++) {
+        const st = stones[k];
+        const dx = x - st.x;
+        const dy = y - st.y;
+        const d2 = dx * dx + dy * dy;
+        if (d2 > cutoffSq) continue;
+        const weight = Math.exp(-d2 / denom);
+        if (st.color === HUMAN) black += weight;
+        else white += weight;
+      }
+      const total = black + white;
+      if (total <= 0.0001) continue;
+      const raw = (black - white) / (total + 0.15);
+      const saturation = Math.min(1, total / 0.95);
+      const value = raw * saturation;
+      values[i] = value;
+      if (Math.abs(value) >= CONTROL_THRESHOLD) count++;
+    }
+    return { values: values, threshold: CONTROL_THRESHOLD, count: count, sigma: sigma };
+  }
+
   function computeLifeNet() {
     if (!window.GoLifeNet) return null;
     const g = state.game;
-    const geo = g.geo;
     const groups = [];
-    const points = [];
     const seen = new Set();
     const moveNumber = g.history.length;
     for (let i = 0; i < g.board.length; i++) {
@@ -2542,27 +2591,9 @@
         status: status,
         confidence: probs[label],
       });
-      if (sig.eyes < 2 && sig.liberties <= 5) {
-        const cand = new Set();
-        for (const st of sig.stonesList) {
-          for (const n of geo.neighbors[st]) {
-            if (g.board[n] === Go.EMPTY) cand.add(n);
-          }
-        }
-        for (const idx of cand) {
-          const f = Learner.featuresForMove(g.board, idx, color, g.koPoint, g.lastMove, g.size);
-          if (!f) continue;
-          const dist = Math.min.apply(null, sig.stonesList.map(function (st) {
-            return Math.max(Math.abs(geo.xs[st] - geo.xs[idx]), Math.abs(geo.ys[st] - geo.ys[idx]));
-          }));
-          const isLib = sig.libs.indexOf(idx) >= 0 ? 1 : 0;
-          const prob = GoLifeNet.key(lifeNetKeyFeatures(gf, f, dist, isLib));
-          points.push({ index: idx, color: color, prob: prob, groupSize: sig.stones });
-        }
-      }
     }
-    points.sort(function (a, b) { return b.prob - a.prob; });
-    return { groups: groups, points: points.slice(0, 8), at: Date.now() };
+    const control = computeControlMap(g);
+    return { groups: groups, control: control, at: Date.now() };
   }
 
   function renderLifeNet() {
@@ -2585,16 +2616,9 @@
     }
     if (!on) {
       state.lifeNetData = null;
-      if (els.lifeNetSummary) els.lifeNetSummary.textContent = '打开后显示每块棋的活/死概率';
+      if (els.lifeNetSummary) els.lifeNetSummary.textContent = '打开后显示空点控制度与棋块活/死概率';
       if (els.lifeNetGroups) els.lifeNetGroups.replaceChildren();
       if (els.lifeNetMeta) els.lifeNetMeta.textContent = '实验模型 · 仅作参考，不参与落子';
-      return;
-    }
-    if (state.game.size !== 9) {
-      state.lifeNetData = null;
-      if (els.lifeNetSummary) els.lifeNetSummary.textContent = 'lifenet-9-v1 只支持 9 路';
-      if (els.lifeNetGroups) els.lifeNetGroups.replaceChildren();
-      if (els.lifeNetMeta) els.lifeNetMeta.textContent = '切到 9 路才能使用死活顾问';
       return;
     }
     const data = computeLifeNet();
@@ -2607,9 +2631,10 @@
       else unsettled++;
     }
     if (els.lifeNetSummary) {
+      const controlCount = data.control ? data.control.count : 0;
       els.lifeNetSummary.textContent = data.groups.length
-        ? '活 ' + alive + ' · 未定 ' + unsettled + ' · 死 ' + dead + ' · 关键点 ' + data.points.length
-        : '棋盘上还没有至少两子的棋块';
+        ? '活 ' + alive + ' · 未定 ' + unsettled + ' · 死 ' + dead + ' · 控制点 ' + controlCount
+        : '棋盘上还没有至少两子的棋块 · 控制点 ' + controlCount;
     }
     const rows = [];
     const sorted = data.groups.slice().sort(function (a, b) { return b.confidence - a.confidence; }).slice(0, 6);
@@ -2634,6 +2659,7 @@
         (window.GoLifeNet.version || 'lifenet') + ' · 当前 v' + (profile.version || 0) +
         ' · 对练 ' + (sparring.wins || 0) + ' 胜 ' + (sparring.losses || 0) + ' 负' +
         ' · 对手池 ' + ((profile.pool && profile.pool.length) || 0) +
+        (state.game.size === 9 ? '' : ' · ' + state.game.size + ' 路为启发式扩展') +
         ' · 仅参考，不参与落子';
     }
   }
@@ -3460,31 +3486,58 @@
     drawBoard();
   }
 
-  function drawLifeNetOverlay(ctx, margin, cell, size) {
+  function drawControlDiamonds(ctx, margin, cell, size) {
     const data = state.lifeNetData;
-    if (!data) return;
-    for (let i = 0; i < data.points.length; i++) {
-      const p = data.points[i];
-      const x = margin + (p.index % size) * cell;
-      const y = margin + Math.floor(p.index / size) * cell;
-      const r = Math.max(4, cell * 0.22);
+    if (!data || !data.control) return;
+    const values = data.control.values;
+    const threshold = data.control.threshold;
+    const g = state.game;
+    for (let i = 0; i < values.length; i++) {
+      if (g.board[i] !== Go.EMPTY) continue;
+      const value = values[i];
+      const strength = Math.abs(value);
+      if (strength < threshold) continue;
+      const t = Math.min(1, (strength - threshold) / Math.max(0.01, 1 - threshold));
+      const x = margin + (i % size) * cell;
+      const y = margin + Math.floor(i / size) * cell;
+      const r = cell * (0.06 + 0.19 * t);
+      const black = value > 0;
       ctx.save();
       ctx.beginPath();
-      ctx.arc(x, y, r, 0, Math.PI * 2);
-      ctx.strokeStyle = 'rgba(218, 180, 112, ' + (0.25 + p.prob * 0.65).toFixed(2) + ')';
-      ctx.lineWidth = Math.max(1, cell * 0.045);
-      ctx.stroke();
-      ctx.fillStyle = 'rgba(218, 180, 112, ' + (0.04 + p.prob * 0.16).toFixed(2) + ')';
+      ctx.moveTo(x, y - r);
+      ctx.lineTo(x + r, y);
+      ctx.lineTo(x, y + r);
+      ctx.lineTo(x - r, y);
+      ctx.closePath();
+      ctx.fillStyle = black
+        ? 'rgba(16, 24, 18, ' + (0.20 + 0.35 * t).toFixed(2) + ')'
+        : 'rgba(255, 250, 236, ' + (0.30 + 0.45 * t).toFixed(2) + ')';
       ctx.fill();
+      ctx.strokeStyle = black
+        ? 'rgba(246, 235, 208, ' + (0.18 + 0.28 * t).toFixed(2) + ')'
+        : 'rgba(58, 42, 20, ' + (0.24 + 0.38 * t).toFixed(2) + ')';
+      ctx.lineWidth = Math.max(0.7, cell * 0.022);
+      ctx.stroke();
       ctx.restore();
     }
+  }
+
+  function drawLifeNetGroupLabels(ctx, margin, cell, size) {
+    const data = state.lifeNetData;
+    if (!data || !data.groups.length) return;
     const palette = {
-      alive: ['rgba(98, 186, 152, 0.9)', '活'],
-      dead: ['rgba(195, 105, 72, 0.9)', '死'],
-      unsettled: ['rgba(213, 177, 112, 0.92)', '未'],
+      alive: 'rgba(132, 212, 178, 0.96)',
+      dead: 'rgba(225, 145, 116, 0.96)',
+      unsettled: 'rgba(235, 202, 132, 0.96)',
     };
-    for (let i = 0; i < data.groups.length; i++) {
-      const grp = data.groups[i];
+    const labels = { alive: '活', dead: '死', unsettled: '未' };
+    const groups = data.groups.slice().sort(function (a, b) {
+      return b.confidence - a.confidence;
+    }).slice(0, 6);
+    const font = '600 ' + Math.max(7, Math.round(cell * 0.2)) + 'px "Noto Serif SC", serif';
+    for (let i = 0; i < groups.length; i++) {
+      const grp = groups[i];
+      if (grp.confidence < 0.4) continue;
       let sx = 0;
       let sy = 0;
       for (const st of grp.stones) {
@@ -3493,21 +3546,16 @@
       }
       const x = sx / grp.stones.length;
       const y = sy / grp.stones.length;
-      const r = Math.max(6, cell * 0.2);
-      const pal = palette[grp.status] || palette.unsettled;
+      const text = labels[grp.status] || '未';
       ctx.save();
-      ctx.beginPath();
-      ctx.arc(x, y, r, 0, Math.PI * 2);
-      ctx.fillStyle = pal[0];
-      ctx.fill();
-      ctx.strokeStyle = 'rgba(16, 27, 21, 0.7)';
-      ctx.lineWidth = 1;
-      ctx.stroke();
-      ctx.fillStyle = '#102018';
-      ctx.font = '600 ' + Math.max(7, Math.round(cell * 0.22)) + 'px "Noto Serif SC", serif';
+      ctx.font = font;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillText(pal[1], x, y + 0.5);
+      ctx.lineWidth = Math.max(2, cell * 0.07);
+      ctx.strokeStyle = 'rgba(12, 22, 16, 0.88)';
+      ctx.strokeText(text, x, y);
+      ctx.fillStyle = palette[grp.status] || palette.unsettled;
+      ctx.fillText(text, x, y);
       ctx.restore();
     }
   }
@@ -3568,7 +3616,7 @@
       ctx.fill();
     });
 
-    if (state.showTerritory || g.phase === 'scoring') {
+    if ((state.showTerritory || g.phase === 'scoring') && !(state.showLifeNet && state.lifeNetData)) {
       const owners = territoryOwners(g.board, g.dead);
       for (let i = 0; i < n; i++) {
         if (!owners[i] || g.board[i] !== Go.EMPTY) continue;
@@ -3587,6 +3635,10 @@
         }
         ctx.restore();
       }
+    }
+
+    if (state.showLifeNet && state.lifeNetData) {
+      drawControlDiamonds(ctx, margin, cell, size);
     }
 
     const recMap = new Map();
@@ -3631,7 +3683,7 @@
     }
 
     if (state.showLifeNet && state.lifeNetData) {
-      drawLifeNetOverlay(ctx, margin, cell, size);
+      drawLifeNetGroupLabels(ctx, margin, cell, size);
     }
 
     if (g.phase !== 'scoring' && g.lastMove >= 0 && g.board[g.lastMove] && !(state.anim && state.anim.index === g.lastMove)) {
