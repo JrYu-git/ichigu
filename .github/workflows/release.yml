@@ -80,7 +80,7 @@ jobs:
           SHA256=$(sha256sum "YiyuGo-Windows-Server.zip" | awk '{print $1}')
           printf '{\n  "version": "%s",\n  "package": "YiyuGo-Windows-Server.zip",\n  "sha256": "%s",\n  "notes": "一隅围棋 Windows 服务器版本 %s",\n  "repo": "%s"\n}\n' "$VERSION" "$SHA256" "$VERSION" "$GITHUB_REPOSITORY" > version.json
 
-          ls -lh dist
+          ls -lh "$ROOT/dist"
 
       - name: Publish release
         uses: softprops/action-gh-release@v2
