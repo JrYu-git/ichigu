@@ -1,0 +1,525 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#111a16" />
+  <meta name="description" content="一隅 · 围棋：支持 9、13、19 路棋盘，可调 25 级到业余 9 段 AI，还能训练一个从零开始、会复盘变强或学偏的小隅。" />
+  <title>一隅 · 围棋</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='22' fill='%23131d18'/%3E%3Cpath d='M22 30h56M22 50h56M22 70h56M32 20v60M50 20v60M68 20v60' stroke='%23d9b477' stroke-width='3' opacity='.55'/%3E%3Ccircle cx='50' cy='50' r='13' fill='%23e9e0cd'/%3E%3Ccircle cx='68' cy='32' r='10' fill='%23121511' stroke='%23d9b477' stroke-width='2'/%3E%3C/svg%3E" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="ambient" aria-hidden="true">
+    <span class="glow glow-a"></span>
+    <span class="glow glow-b"></span>
+    <span class="grain"></span>
+  </div>
+
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-seal" aria-hidden="true">隅</span>
+      <span class="brand-copy">
+        <strong>一隅</strong>
+        <small>9 / 13 / 19 路</small>
+      </span>
+    </div>
+
+    <div class="topbar-center">
+      <span class="live-dot"></span>
+      <span>本地 AI</span>
+      <span class="topbar-divider"></span>
+      <span class="muted">无需联网</span>
+    </div>
+
+    <div class="topbar-actions">
+      <button class="icon-btn" id="soundBtn" type="button" aria-label="关闭声音" title="声音">
+        <svg class="icon sound-on" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9H4Z"/><path d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12"/></svg>
+        <svg class="icon sound-off" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9H4Z"/><path d="m17 9 5 5m0-5-5 5"/></svg>
+      </button>
+      <button class="icon-btn" id="helpBtn" type="button" aria-label="玩法说明" title="玩法说明">
+        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.7 9a2.4 2.4 0 1 1 3.3 2.2c-.7.3-1 .8-1 1.5v.4"/><path d="M12 17h.01"/></svg>
+      </button>
+    </div>
+  </header>
+
+  <main class="layout">
+    <section class="board-column" aria-label="棋盘">
+      <div class="player-strip">
+        <div class="player-card ai-player" id="aiPlayerCard">
+          <div class="avatar avatar-ai" id="aiAvatar" aria-hidden="true"><span id="aiAvatarGlyph">弈</span></div>
+          <div class="player-copy">
+            <div class="player-name"><span id="aiName">弈白</span><span class="tag">AI</span></div>
+            <div class="player-meta" id="aiMeta">白棋 · 等你落子</div>
+          </div>
+          <div class="player-captures" title="白棋提子数"><span class="mini-stone white"></span><b id="aiCaptureCount">0</b></div>
+        </div>
+
+        <div class="match-chip" aria-hidden="true"><span id="matchSize">九路</span><i></i><span id="matchKomi">贴 6.5</span></div>
+
+        <div class="player-card you-player is-active" id="humanPlayerCard">
+          <div class="player-captures" title="黑棋提子数"><span class="mini-stone black"></span><b id="humanCaptureCount">0</b></div>
+          <div class="player-copy align-right">
+            <div class="player-name"><span class="tag tag-you">你</span><span>执黑</span></div>
+            <div class="player-meta" id="humanMeta">第 1 手 · 轮到你</div>
+          </div>
+          <div class="avatar avatar-you" aria-hidden="true">你</div>
+        </div>
+      </div>
+
+      <div class="board-shell">
+        <div class="board" id="board">
+          <canvas id="boardCanvas" aria-hidden="true"></canvas>
+          <div class="intersections" id="intersections"></div>
+          <div class="board-corner corner-tl" aria-hidden="true"></div>
+          <div class="board-corner corner-tr" aria-hidden="true"></div>
+          <div class="board-corner corner-bl" aria-hidden="true"></div>
+          <div class="board-corner corner-br" aria-hidden="true"></div>
+          <div class="board-thinking" id="boardThinking" hidden>
+            <span class="thinking-stones" aria-hidden="true"><i></i><i></i><i></i></span>
+            <span id="thinkingText">AI 正在推演</span>
+          </div>
+        </div>
+        <div class="board-side-label" aria-hidden="true"><span id="sideStart">壹</span><i></i><span id="sideEnd">玖</span></div>
+      </div>
+
+      <div class="board-foot">
+        <span><i class="stone-dot black" aria-hidden="true"></i>你执黑 · 先行</span>
+        <span class="board-foot-note" id="boardRuleNote">中国规则 · 黑贴 6.5 目</span>
+      </div>
+
+      <div class="position-strip">
+        <div class="live-score" id="liveScore" title="按中国规则实时估算：棋子 + 围住的空点 + 贴目">
+          <span class="live-side"><i class="mini-stone black"></i>黑 <b id="liveBlack">0.0</b></span>
+          <span class="live-side"><i class="mini-stone white"></i>白 <b id="liveWhite">0.0</b></span>
+          <strong class="live-lead" id="liveLead">白 +6.5</strong>
+          <em>实时预估 · 含贴目</em>
+        </div>
+        <div class="position-actions">
+          <button class="territory-toggle life-net-quick" id="lifeNetQuickBtn" type="button" aria-pressed="false">死活</button>
+          <button class="territory-toggle self-play-quick" id="selfPlayQuickBtn" type="button" hidden>停止自弈</button>
+          <button class="territory-toggle" id="territoryToggle" type="button" aria-pressed="false">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12s3.5-6 9-6 9 6 9 6-3.5 6-9 6-9-6-9-6Z"/><circle cx="12" cy="12" r="2.4"/></svg>
+            <span>显示实地</span>
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <aside class="panel">
+      <div class="panel-scroll">
+        <section class="status-card" id="statusCard" aria-live="polite">
+          <div class="status-top">
+            <span class="eyebrow"><i class="status-dot" id="statusDot"></i><span id="statusEyebrow">YOUR TURN</span></span>
+            <span class="turn-stone" id="turnStone" aria-hidden="true"><i></i></span>
+          </div>
+          <h1 id="statusTitle">轮到你落子</h1>
+          <p id="statusSub">执黑 · 第 1 手</p>
+          <div class="status-stats">
+            <span>提子 <b id="capturesText">0 / 0</b></span>
+            <span>手数 <b id="moveNumberText">0</b></span>
+            <span id="scoreHint" class="status-extra">AI 15 级</span>
+          </div>
+        </section>
+
+        <section class="difficulty-card" id="difficultyCard">
+          <div class="section-head">
+            <div>
+              <span class="eyebrow muted-eyebrow" id="difficultyEyebrow">DIFFICULTY</span>
+              <h2 id="difficultyHeading">对弈难度</h2>
+            </div>
+            <div class="difficulty-actions">
+              <button class="rank-badge" id="rankBadge" type="button" title="关于等级">
+                <strong id="rankNumber">15</strong><span id="rankUnit">级</span>
+              </button>
+              <button class="difficulty-toggle" id="difficultyToggle" type="button" aria-expanded="true" aria-controls="difficultyBody" title="收起难度设置">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+              </button>
+            </div>
+          </div>
+
+          <div class="difficulty-body" id="difficultyBody">
+          <div class="size-row">
+            <span class="size-label">棋盘</span>
+            <div class="size-switch" id="sizeSwitch" role="group" aria-label="选择棋盘大小">
+              <button type="button" data-size="9" class="is-active" aria-pressed="true">9 路</button>
+              <button type="button" data-size="13" aria-pressed="false">13 路</button>
+              <button type="button" data-size="19" aria-pressed="false">19 路</button>
+            </div>
+          </div>
+
+          <div class="slider-wrap">
+            <input id="difficultySlider" class="difficulty-slider" type="range" min="0" max="33" step="1" value="10" aria-label="AI 难度，从 25 级到 9 段" />
+            <div class="slider-track-glow" aria-hidden="true"></div>
+            <div class="slider-ends"><span>25 级 · 最低</span><span>9 段 · 上限</span></div>
+          </div>
+
+          <div class="difficulty-readout">
+            <span class="tier-pill" id="rankTier">进阶</span>
+            <p id="difficultyDesc">能看见局部的手段，也会偶尔漏掉更大的棋。</p>
+          </div>
+          <div class="difficulty-meta">
+            <span id="simsText">每手约 700 次模拟</span>
+            <span id="timeText">约 1.1 秒</span>
+          </div>
+          <p class="size-note" id="sizeNote">九路快棋，AI 的强弱最容易感知。</p>
+          <p class="katago-status" id="katagoStatus" hidden></p>
+          </div>
+        </section>
+
+        <div class="actions">
+          <button class="btn btn-hint" id="hintBtn" type="button">
+            <span class="btn-mark" aria-hidden="true">
+              <svg viewBox="0 0 24 24"><path d="M12 3v2M5.6 5.6l1.4 1.4M3 12h2M18.4 5.6 17 7M21 12h-2"/><path d="M12 8a4.5 4.5 0 0 1 2.8 8c-.6.5-.8 1-.8 1.8H10c0-.8-.2-1.3-.8-1.8A4.5 4.5 0 0 1 12 8Z"/><path d="M10 21h4"/></svg>
+            </span>
+            <span class="btn-copy"><strong>推荐手</strong><small>三手候选 · 分色标注</small></span>
+            <kbd>H</kbd>
+          </button>
+          <button class="btn btn-undo" id="undoBtn" type="button" disabled>
+            <span class="btn-mark" aria-hidden="true">
+              <svg viewBox="0 0 24 24"><path d="M9 7 4 12l5 5"/><path d="M4 12h9a6 6 0 0 1 6 6v1"/></svg>
+            </span>
+            <span class="btn-copy"><strong>回退一回合</strong><small>撤销你和 AI 的上一手</small></span>
+            <kbd>Z</kbd>
+          </button>
+        </div>
+
+        <div class="utility-row">
+          <button class="text-btn" id="passBtn" type="button"><span>虚手</span><small>PASS</small></button>
+          <span class="utility-divider"></span>
+          <button class="text-btn" id="newBtn" type="button"><span>新开一局</span><small>NEW</small></button>
+        </div>
+
+        <section class="winrate-card">
+          <div class="section-head winrate-head">
+            <div>
+              <span class="eyebrow muted-eyebrow">TREND</span>
+              <h2>胜率走势</h2>
+            </div>
+            <span class="winrate-now" id="winrateNow">黑 50%</span>
+          </div>
+          <div class="winrate-chart">
+            <svg id="winrateSvg" viewBox="0 0 300 112" preserveAspectRatio="none" aria-label="黑棋胜率随手数变化">
+              <defs>
+                <linearGradient id="winrateFill" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" stop-color="#d4ad69" stop-opacity="0.28"></stop>
+                  <stop offset="100%" stop-color="#d4ad69" stop-opacity="0"></stop>
+                </linearGradient>
+              </defs>
+              <line class="chart-grid" x1="8" y1="8" x2="292" y2="8"></line>
+              <line class="chart-grid chart-mid" x1="8" y1="56" x2="292" y2="56"></line>
+              <line class="chart-grid" x1="8" y1="104" x2="292" y2="104"></line>
+              <path id="winrateArea" class="winrate-area" d=""></path>
+              <path id="winrateLine" class="winrate-line" d=""></path>
+              <line id="winrateHoverLine" class="winrate-hover-line" x1="8" y1="8" x2="8" y2="104" hidden></line>
+              <circle id="winratePoint" class="winrate-point" cx="8" cy="56" r="3.2"></circle>
+              <circle id="winrateHoverPoint" class="winrate-hover-point" cx="8" cy="56" r="4" hidden></circle>
+            </svg>
+            <div class="winrate-tooltip" id="winrateTooltip" hidden></div>
+          </div>
+          <div class="chart-axis"><span>0 手</span><span id="chartMidMove">200 手</span><span id="chartMaxMove">400 手</span></div>
+          <p class="chart-note" id="chartNote">黑棋胜率 · 等待 KataGo 评估</p>
+        </section>
+
+        <section class="lifenet-card" id="lifeNetCard" hidden>
+          <div class="section-head lifenet-head">
+            <div>
+              <span class="eyebrow muted-eyebrow">LIFE NET</span>
+              <h2>死活顾问</h2>
+            </div>
+            <button class="lifenet-toggle" id="lifeNetToggle" type="button" aria-pressed="false">显示</button>
+          </div>
+          <p class="lifenet-summary" id="lifeNetSummary">打开后显示每块棋的活/死概率</p>
+          <div class="lifenet-groups" id="lifeNetGroups"></div>
+          <p class="lifenet-note" id="lifeNetMeta">实验模型 · 仅作参考，不参与落子</p>
+        </section>
+
+        <button class="training-toggle" id="trainingToggle" type="button" aria-expanded="false">
+          <span class="training-mark" id="trainingMark" aria-hidden="true">隅</span>
+          <span class="training-copy">
+            <strong>训练小隅</strong>
+            <small id="trainingToggleMeta">从零开始 · 每局复盘</small>
+          </span>
+          <span class="training-cta" id="trainingCta">开始</span>
+        </button>
+
+        <section class="training-card" id="trainingCard" hidden>
+          <div class="training-head">
+            <div>
+              <span class="eyebrow muted-eyebrow">TRAINEE</span>
+              <h2 id="trainingTitle">小隅 · 还在学</h2>
+            </div>
+            <span class="training-live" id="trainingLive">训练中</span>
+          </div>
+          <div class="training-rank-row">
+            <div class="training-rank">
+              <strong id="learnerRank">25</strong><span>级</span><small>每回合预估</small>
+            </div>
+            <div class="training-record">
+              <strong id="learnerRecord">0 胜 0 负</strong>
+              <small id="learnerGames">还没下完一盘</small>
+              <small id="learnerRating">评分 1000 · 距 24 级 75 分</small>
+            </div>
+            <svg class="training-spark" viewBox="0 0 92 30" aria-hidden="true">
+              <path class="spark-base" d="M1 29 H91"></path>
+              <path id="learnerSpark" d=""></path>
+            </svg>
+          </div>
+          <div class="training-progress"><span id="learnerProgress"></span></div>
+          <p class="training-insight" id="learnerInsight">它还没有任何偏好，落子接近随机。</p>
+          <div class="basics-strip" aria-label="小隅的基础课">
+            <span class="basics-label">基础课</span>
+            <span>气</span><span>眼</span><span>两只眼</span><span>先救被打吃</span>
+          </div>
+          <button class="weights-toggle" id="weightsToggle" type="button" aria-expanded="false">
+            看看她的脑子
+          </button>
+          <div class="weights-panel" id="weightsPanel" hidden>
+            <div class="weights-meta" id="weightsMeta">14 个特征权重 · v0</div>
+            <div class="weights-list" id="weightsList"></div>
+            <p class="weights-note">这是 14 个线性特征权重，不是深度神经网络；lifenet 原型还没有接入。</p>
+          </div>
+          <p class="teacher-note" id="teacherNote" hidden></p>
+          <div class="training-traits">
+            <div><span>好战</span><i><b id="traitFight"></b></i></div>
+            <div><span>稳重</span><i><b id="traitSteady"></b></i></div>
+            <div><span>取地</span><i><b id="traitTerritory"></b></i></div>
+            <div><span>大局</span><i><b id="traitGlobal"></b></i></div>
+          </div>
+          <div class="training-read" id="learnerRead">它眼中的你：还没看透你</div>
+          <div class="training-bottom">
+            <span>参考搜索 <b id="learnerSearch">不搜索</b></span>
+            <div class="training-actions">
+              <button id="sparringBtn" type="button">自己对练</button>
+              <button id="teachingBtn" type="button">指导棋 · 9 路</button>
+              <button id="teacherBtn" type="button">请 KataGo 老师</button>
+              <button id="selfPlayBtn" type="button">看它自弈</button>
+              <button id="learnerReset" type="button">清空记忆</button>
+            </div>
+          </div>
+        </section>
+
+
+        <section class="advice-card" id="advicePanel" hidden>
+          <div class="advice-head">
+            <div>
+              <span class="eyebrow muted-eyebrow">ENGINE PICKS</span>
+              <h2>这一手，往哪下</h2>
+            </div>
+            <button class="close-btn" id="adviceClose" type="button" aria-label="收起推荐">×</button>
+          </div>
+          <div class="advice-loading" id="adviceLoading">
+            <i></i><i></i><i></i>
+            <p>用最高强度重新推演这一手…</p>
+          </div>
+          <div class="advice-list" id="adviceList"></div>
+          <div class="advice-legend" id="adviceLegend" hidden>
+            <span><i class="legend-dot rank-0"></i>首选</span>
+            <span><i class="legend-dot rank-1"></i>次选</span>
+            <span><i class="legend-dot rank-2"></i>备选</span>
+            <em>点棋盘上的标记可直接落子</em>
+          </div>
+          <div class="advice-foot" id="adviceFoot" hidden>
+            <span id="adviceStats">最高强度 · 8,000 次模拟</span>
+          </div>
+        </section>
+
+        <section class="scoring-card" id="scoringCard" hidden>
+          <div class="scoring-head">
+            <span class="eyebrow muted-eyebrow">COUNTING</span>
+            <span class="scoring-chip">终局</span>
+          </div>
+          <h2>点掉死子，再数子</h2>
+          <p>点击棋盘上已经死掉的棋块，它们会变淡。确认后按中国规则计算地盘。</p>
+          <div class="score-preview">
+            <div class="score-side black-side"><span class="mini-stone black"></span><small>黑棋</small><strong id="blackPreview">0</strong></div>
+            <span class="score-vs">:</span>
+            <div class="score-side white-side"><span class="mini-stone white"></span><small>白棋</small><strong id="whitePreview">0</strong></div>
+          </div>
+          <div class="scoring-note" id="scoringKomiNote">白棋含贴目 6.5 目</div>
+          <button class="btn btn-confirm" id="confirmScoreBtn" type="button">确认数子</button>
+        </section>
+
+        <section class="history-card">
+          <div class="section-head history-head">
+            <div>
+              <span class="eyebrow muted-eyebrow">RECORD</span>
+              <h2>棋谱</h2>
+            </div>
+            <div class="history-actions">
+              <span class="section-note" id="historyCount">0 手</span>
+              <button class="history-save" id="saveKifuBtn" type="button" title="保存到 go/exports">存棋谱</button>
+            </div>
+          </div>
+          <div class="move-list" id="moveList">
+            <div class="history-empty">
+              <span class="empty-mark">弈</span>
+              <p>第一手由你落下</p>
+            </div>
+          </div>
+        </section>
+
+        <footer class="panel-foot">
+          <span id="panelRuleNote">九路 · 中国规则</span>
+          <span><kbd>H</kbd> 推荐 <kbd>Z</kbd> 回退 <kbd>P</kbd> 虚手</span>
+        </footer>
+      </div>
+    </aside>
+  </main>
+
+  <dialog class="modal help-dialog" id="helpDialog" aria-labelledby="helpTitle">
+    <form method="dialog" class="modal-card help-card">
+      <div class="modal-head">
+        <div>
+          <span class="eyebrow">HOW TO PLAY</span>
+          <h2 id="helpTitle">棋盘上，慢慢下</h2>
+        </div>
+        <button class="close-btn" value="close" aria-label="关闭" type="submit">×</button>
+      </div>
+
+      <div class="help-grid">
+        <article>
+          <span class="help-num">01</span>
+          <h3>落子与提子</h3>
+          <p>黑先白后。支持 9、13、19 路；棋块没有气就会被提走，不能自杀，也不能立刻回提同一个劫。</p>
+        </article>
+        <article>
+          <span class="help-num">02</span>
+          <h3>多手推荐</h3>
+          <p>点「推荐手」，引擎会用最高强度给出三个候选，按绿、金、橙标示推荐程度。点棋盘上的标记即可直接落子。</p>
+        </article>
+        <article>
+          <span class="help-num">03</span>
+          <h3>回退</h3>
+          <p>随时撤销你和 AI 的上一回合。AI 正在思考时也可以回退，局面会立刻停下。</p>
+        </article>
+        <article>
+          <span class="help-num">04</span>
+          <h3>终局数子</h3>
+          <p>双方连续虚手后进入数子。点击死子棋块，再确认结果；中国规则按「子 + 地」计算，白棋贴目为 9/13 路 6.5 目、19 路 7.5 目。</p>
+        </article>
+        <article>
+          <span class="help-num">05</span>
+          <h3>难度刻度</h3>
+          <p>按国内业余级位：25 级最低，1 级最高；再往上是业余段位。本作把滑杆扩到 1 段至 9 段，1 级以下用本地快速 AI，段位用本机 KataGo。难度卡右上角的箭头可以折叠/展开整块设置。</p>
+        </article>
+        <article>
+          <span class="help-num">06</span>
+          <h3>关于上限</h3>
+          <p>1 级以下仍是本地快速引擎；1 段至 9 段需要在本机启动 KataGo 服务。没有连接 KataGo 时，选段位会自动退回 1 级，不会假装有段位。</p>
+        </article>
+        <article>
+          <span class="help-num">07</span>
+          <h3>训练小隅</h3>
+          <p>点侧栏「训练小隅」。它从 25 级、带着最基础的本能开始：知道气、知道要做眼、两只眼才活、被叫吃先救。其余偏好仍然靠每盘复盘，调整自己的着法权重和参考搜索。它的记忆存在浏览器里。</p>
+        </article>
+        <article>
+          <span class="help-num">08</span>
+          <h3>它也会退步</h3>
+          <p>输棋会让它修正权重、预估等级下降；连续输棋甚至会选择更少的参考搜索。想重新开始，可以点两次「清空记忆」。</p>
+        </article>
+        <article>
+          <span class="help-num">09</span>
+          <h3>形势与走势</h3>
+          <p>棋盘下方实时估算目数；点「显示实地」会在空点用菱形标出黑/白地盘。右侧胜率走势按当前目差估算，不是 KataGo 胜率。</p>
+        </article>
+        <article>
+          <span class="help-num">10</span>
+          <h3>看它自弈</h3>
+          <p>训练卡里点「看它自弈」，小隅会用当前记忆同时执黑执白，自动落子。自弈是观赏模式，不写入胜负和记忆；棋盘下方随时可以停止。</p>
+        </article>
+        <article>
+          <span class="help-num">11</span>
+          <h3>请 KataGo 老师</h3>
+          <p>训练卡里打开「请 KataGo 老师」。每盘结束后，KataGo 优先抽查小隅被叫吃、只剩一只眼、自送单气、做活等关键手，最多四手；小隅只调整特征权重，不再靠老师直接涨评分。需要本地 KataGo 服务。</p>
+        </article>
+        <article>
+          <span class="help-num">12</span>
+          <h3>KataGo 指导棋</h3>
+          <p>训练卡里点「指导棋 · 9 路」：小隅执黑受让四子起，连续输 20 目以上会加让子（最多 5 子），到上限后降低 KataGo 搜索量。指导棋现在计入胜负和评分，不再只是观赏局。</p>
+        </article>
+        <article>
+          <span class="help-num">13</span>
+          <h3>自己对练</h3>
+          <p>训练卡里点「自己对练」：当前版本执黑，旧版本执白，自动下完。确认数子后只有当前版本学习，旧版本不动；每 5 盘会把当前版本存进对手池；每第 5 盘和固定基准打一场，基准胜率下降会自动回滚。</p>
+        </article>
+        <article>
+          <span class="help-num">14</span>
+          <h3>看看她的脑子</h3>
+          <p>训练卡里展开「看看她的脑子」，会显示 14 个特征权重：绿条是正向偏好，红条是负向偏好。它是线性权重，不是深度神经网络；lifenet 原型还没有接入。</p>
+        </article>
+        <article>
+          <span class="help-num">15</span>
+          <h3>死活顾问</h3>
+          <p>点棋盘下方「死活」：每块棋会标出活/未/死，橙色圆环是关键点；右侧卡片显示概率、置信度、版本和对练战绩。它是实验模型，只作参考，不参与落子。</p>
+        </article>
+        <article>
+          <span class="help-num">16</span>
+          <h3>存棋谱</h3>
+          <p>棋谱卡右上角「存棋谱」会把当前 SGF 和训练元数据存到项目的 exports/。训练局下完确认数子后也会自动存一份，方便逐手复盘找问题。</p>
+        </article>
+      </div>
+
+      <div class="help-note">
+        <span class="note-seal">隅</span>
+        <p>推荐手的颜色只表示引擎内部对这几个候选的偏好顺序，不是胜率承诺。真正下棋时，也可以不听它的；小隅的预估等级也只是它自己的成长刻度。</p>
+      </div>
+
+      <div class="modal-actions">
+        <span class="shortcut-line"><kbd>H</kbd> 推荐 <kbd>Z</kbd> 回退 <kbd>P</kbd> 虚手 <kbd>N</kbd> 新局</span>
+        <button class="btn btn-primary" value="close" type="submit">开始下棋</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog class="modal result-dialog" id="resultDialog" aria-labelledby="resultTitle">
+    <div class="modal-card result-card">
+      <button class="close-btn result-close" id="resultClose" type="button" aria-label="查看棋盘">×</button>
+      <div class="result-seal" id="resultSeal">胜</div>
+      <span class="eyebrow" id="resultEyebrow">GAME OVER</span>
+      <h2 id="resultTitle">你胜 3.5 目</h2>
+      <p class="result-reason" id="resultReason">中国规则数子 · 白棋贴 6.5 目</p>
+      <p class="result-training" id="resultTraining" hidden></p>
+
+      <div class="result-board">
+        <div class="result-row">
+          <span class="result-color"><i class="mini-stone black"></i>黑棋</span>
+          <span id="blackBreakdown">43 子 + 5 地</span>
+          <strong id="blackTotal">48.0</strong>
+        </div>
+        <div class="result-row">
+          <span class="result-color"><i class="mini-stone white"></i>白棋</span>
+          <span id="whiteBreakdown">39 子 + 4 地 + 6.5 贴目</span>
+          <strong id="whiteTotal">49.5</strong>
+        </div>
+      </div>
+
+      <div class="result-actions">
+        <button class="btn btn-primary" id="resultNew" type="button">再来一局</button>
+        <button class="btn btn-ghost" id="resultReview" type="button">回退复盘</button>
+      </div>
+      <button class="result-browse" id="resultBrowse" type="button">先看看棋盘</button>
+    </div>
+  </dialog>
+
+  <dialog class="modal confirm-dialog" id="newDialog" aria-labelledby="newTitle">
+    <div class="modal-card confirm-card">
+      <span class="eyebrow">NEW GAME</span>
+      <h2 id="newTitle">重新摆一盘？</h2>
+      <p id="newText">当前棋谱会被清空。难度和棋盘设置会保留。</p>
+      <div class="modal-actions">
+        <button class="btn btn-ghost" id="newCancel" type="button">继续这盘</button>
+        <button class="btn btn-primary" id="newConfirm" type="button">重新开局</button>
+      </div>
+    </div>
+  </dialog>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <script src="engine.js"></script>
+  <script src="lifenet.js"></script>
+  <script src="learner.js"></script>
+  <script>window.__YIGO_KATAGO_API = "";</script>
+  <script src="app.js"></script>
+</body>
+</html>

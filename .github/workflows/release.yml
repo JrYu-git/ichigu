@@ -1,0 +1,96 @@
+name: Build Windows release
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    env:
+      KATAGO_MODEL_URL: ${{ vars.KATAGO_MODEL_URL }}
+      KATAGO_MODEL_SHA256: ${{ vars.KATAGO_MODEL_SHA256 }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Build Windows package
+        shell: bash
+        run: |
+          set -euo pipefail
+          VERSION="${GITHUB_REF_NAME#v}"
+          if [ -z "$VERSION" ] || [ "$VERSION" = "$GITHUB_REF_NAME" ]; then
+            echo "请通过 v1.0.0 这样的 tag 触发发布"
+            exit 1
+          fi
+          if [ -z "${KATAGO_MODEL_URL:-}" ] || [ -z "${KATAGO_MODEL_SHA256:-}" ]; then
+            echo "缺少仓库变量 KATAGO_MODEL_URL / KATAGO_MODEL_SHA256" >&2
+            echo "请在 GitHub 仓库 Settings -> Secrets and variables -> Actions -> Variables 里设置" >&2
+            exit 1
+          fi
+
+          ROOT="$PWD"
+          WORK="$RUNNER_TEMP/yiyu-build"
+          PKG="$WORK/YiyuGo-Windows-$VERSION"
+          rm -rf "$WORK"
+          mkdir -p "$PKG/katago/bin" "$PKG/katago/models" "$PKG/katago/configs" "$PKG/web" "$PKG/runtime" "$PKG/tools" "$PKG/exports" "$PKG/katago/logs"
+
+          echo "== Python embeddable =="
+          curl -L --fail -o "$WORK/python.zip" https://www.python.org/ftp/python/3.11.9/python-3.11.9-embed-amd64.zip
+          echo "6d9aa08531d48fcc261ba667e2df17c4  $WORK/python.zip" | md5sum -c -
+          unzip -q "$WORK/python.zip" -d "$PKG/runtime/python"
+
+          echo "== KataGo Windows binaries =="
+          curl -L --fail -o "$WORK/katago-opencl.zip" https://github.com/lightvector/KataGo/releases/download/v1.18.1/katago-v1.18.1-opencl-windows-x64.zip
+          echo "1710db1903ab921aa6837a9599c8474f8a59f057650217c5d9bc125ee393a9ff  $WORK/katago-opencl.zip" | sha256sum -c -
+          unzip -p "$WORK/katago-opencl.zip" katago.exe > "$PKG/katago/bin/katago-opencl.exe"
+
+          curl -L --fail -o "$WORK/katago-eigen.zip" https://github.com/lightvector/KataGo/releases/download/v1.18.1/katago-v1.18.1-eigen-windows-x64.zip
+          echo "074485cf150c38aa3bb14ac9f54f2952ffefbceb44673709bbb8a83650bf95d6  $WORK/katago-eigen.zip" | sha256sum -c -
+          unzip -p "$WORK/katago-eigen.zip" katago.exe > "$PKG/katago/bin/katago-eigen.exe"
+
+          echo "== Model =="
+          MODEL_NAME="kata1-b18c384nbt-s9996604416-d4316597426.bin.gz"
+          curl -L --fail -o "$PKG/katago/models/$MODEL_NAME" "$KATAGO_MODEL_URL"
+          echo "$KATAGO_MODEL_SHA256  $PKG/katago/models/$MODEL_NAME" | sha256sum -c -
+
+          echo "== Runtime files =="
+          cp -R "$ROOT/web/." "$PKG/web/"
+          cp "$ROOT/server/server.py" "$PKG/server.py"
+          cp "$ROOT/katago/configs/gtp.cfg" "$PKG/katago/configs/"
+          cp "$ROOT/katago/NOTICE.md" "$PKG/katago/"
+          cp "$ROOT/katago/LICENSE" "$PKG/katago/"
+          cp -R "$ROOT/windows/." "$PKG/"
+          cp "$ROOT/VERSION" "$PKG/VERSION"
+          echo "$VERSION" > "$PKG/VERSION"
+
+          printf '{\n  "repo": "%s",\n  "asset": "YiyuGo-Windows-Server.zip",\n  "checksumAsset": "YiyuGo-Windows-Server.zip.sha256",\n  "port": 8787\n}\n' "$GITHUB_REPOSITORY" > "$PKG/update-config.json"
+
+          chmod +x "$PKG/katago/bin/"*.exe
+          find "$PKG" -name '__pycache__' -type d -prune -exec rm -rf {} +
+          find "$PKG" -name '.DS_Store' -delete
+
+          echo "== Zip =="
+          mkdir -p "$ROOT/dist"
+          cd "$WORK"
+          zip -r -q "$ROOT/dist/YiyuGo-Windows-Server.zip" "YiyuGo-Windows-$VERSION"
+          cd "$ROOT/dist"
+          sha256sum "YiyuGo-Windows-Server.zip" > "YiyuGo-Windows-Server.zip.sha256"
+
+          SHA256=$(sha256sum "YiyuGo-Windows-Server.zip" | awk '{print $1}')
+          printf '{\n  "version": "%s",\n  "package": "YiyuGo-Windows-Server.zip",\n  "sha256": "%s",\n  "notes": "一隅围棋 Windows 服务器版本 %s",\n  "repo": "%s"\n}\n' "$VERSION" "$SHA256" "$VERSION" "$GITHUB_REPOSITORY" > version.json
+
+          ls -lh dist
+
+      - name: Publish release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            dist/YiyuGo-Windows-Server.zip
+            dist/YiyuGo-Windows-Server.zip.sha256
+            dist/version.json
+          generate_release_notes: true

@@ -1,0 +1,31 @@
+# 大文件/运行时/本地构建产物
+.DS_Store
+__pycache__/
+*.pyc
+*.zip
+*.sha256
+dist/
+runtime/
+katago/bin/
+katago/models/
+exports/
+logs/
+backups/
+updates/
+update-state.json
+update-available.txt
+
+# 本地开发/签名
+local.properties
+*.jks
+*.keystore
+.gradle/
+.gradle-home/
+.android-sdk/
+.wrangler/
+
+# 本仓库只保留源码和配置
+
+# 本地 GitHub 凭据
+.github-token
+*.token

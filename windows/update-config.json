@@ -1,0 +1,6 @@
+{
+  "repo": "YOUR_GITHUB_USER/yiyu-go",
+  "asset": "YiyuGo-Windows-Server.zip",
+  "checksumAsset": "YiyuGo-Windows-Server.zip.sha256",
+  "port": 8787
+}
