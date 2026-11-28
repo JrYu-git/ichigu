@@ -6,13 +6,15 @@ This project runs KataGo for high-dan play and analysis.
 
 - KataGo: https://github.com/lightvector/KataGo
 - KataGo code license: MIT (see `katago/LICENSE`)
-- The selected neural network model is **not** covered by the KataGo code
-  license. Before redistributing a model, verify the model's own terms.
+- The selected neural network model is covered by the **KataGo Neural Network
+  License** (MIT-style, with attribution). See `katago/NETWORK_LICENSE.md`.
 - Current model filename: `kata1-b18c384nbt-s9996604416-d4316597426.bin.gz`
+- Official model URL:
+  https://media.katagotraining.org/uploaded/networks/models/kata1/kata1-b18c384nbt-s9996604416-d4316597426.bin.gz
 
-The Windows release package downloads or bundles KataGo according to the
-repository variables `KATAGO_MODEL_URL` and `KATAGO_MODEL_SHA256`. The public
-repository itself does not contain the model or Windows binaries.
+The Windows release package downloads the official model from KataGo Training
+and verifies its SHA256. The public repository itself does not contain the model
+or Windows binaries.
 
 ## Python
 

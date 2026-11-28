@@ -94,8 +94,8 @@ set PORT=8787
 
 ## 包含的引擎
 
-- KataGo **v1.18.1 Windows x64**：OpenCL 版和 EigenAVX2 版。
-- b18c384nbt 模型，约 93MB。
+- KataGo **v1.18.1 Windows x64**：OpenCL 版和 Eigen 通用 x64 版。
+- b18c384nbt 模型，约 93MB（KataGo Neural Network License，见 `katago/NETWORK_LICENSE.md`）。
 - Python 3.11.9 embeddable，约 21MB。
 - 整个解压包约 130MB。
 

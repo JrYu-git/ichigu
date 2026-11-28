@@ -27,11 +27,8 @@ jobs:
             echo "请通过 v1.0.0 这样的 tag 触发发布"
             exit 1
           fi
-          if [ -z "${KATAGO_MODEL_URL:-}" ] || [ -z "${KATAGO_MODEL_SHA256:-}" ]; then
-            echo "缺少仓库变量 KATAGO_MODEL_URL / KATAGO_MODEL_SHA256" >&2
-            echo "请在 GitHub 仓库 Settings -> Secrets and variables -> Actions -> Variables 里设置" >&2
-            exit 1
-          fi
+          MODEL_URL="${KATAGO_MODEL_URL:-https://media.katagotraining.org/uploaded/networks/models/kata1/kata1-b18c384nbt-s9996604416-d4316597426.bin.gz}"
+          MODEL_SHA256="${KATAGO_MODEL_SHA256:-9d7a6afed8ff5b74894727e156f04f0cd36060a24824892008fbb6e0cba51f1d}"
 
           ROOT="$PWD"
           WORK="$RUNNER_TEMP/yiyu-build"
@@ -55,15 +52,14 @@ jobs:
 
           echo "== Model =="
           MODEL_NAME="kata1-b18c384nbt-s9996604416-d4316597426.bin.gz"
-          curl -L --fail -o "$PKG/katago/models/$MODEL_NAME" "$KATAGO_MODEL_URL"
-          echo "$KATAGO_MODEL_SHA256  $PKG/katago/models/$MODEL_NAME" | sha256sum -c -
+          curl -L --fail -o "$PKG/katago/models/$MODEL_NAME" "$MODEL_URL"
+          echo "$MODEL_SHA256  $PKG/katago/models/$MODEL_NAME" | sha256sum -c -
 
           echo "== Runtime files =="
           cp -R "$ROOT/web/." "$PKG/web/"
           cp "$ROOT/server/server.py" "$PKG/server.py"
           cp "$ROOT/katago/configs/gtp.cfg" "$PKG/katago/configs/"
-          cp "$ROOT/katago/NOTICE.md" "$PKG/katago/"
-          cp "$ROOT/katago/LICENSE" "$PKG/katago/"
+          cp "$ROOT/katago/NOTICE.md" "$ROOT/katago/LICENSE" "$ROOT/katago/NETWORK_LICENSE.md" "$PKG/katago/"
           cp -R "$ROOT/windows/." "$PKG/"
           cp "$ROOT/VERSION" "$PKG/VERSION"
           echo "$VERSION" > "$PKG/VERSION"

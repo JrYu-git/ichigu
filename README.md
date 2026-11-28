@@ -55,13 +55,19 @@ git push origin main --tags
    - 生成 `YiyuGo-Windows-Server.zip`；
    - 上传 ZIP、SHA256 和 `version.json` 到 Release。
 
-需要在仓库的 **Settings → Secrets and variables → Actions → Variables** 设置：
+默认从 KataGo Training 官方地址下载 b18 模型，并校验 SHA256：
 
-- `KATAGO_MODEL_URL`：模型下载地址
-- `KATAGO_MODEL_SHA256`：模型 SHA256
+- 模型：`kata1-b18c384nbt-s9996604416-d4316597426.bin.gz`
+- 许可：`katago/NETWORK_LICENSE.md`
+- 默认 SHA256：`9d7a6afed8ff5b74894727e156f04f0cd36060a24824892008fbb6e0cba51f1d`
 
-模型是否允许随 Release 公开分发，由你根据模型许可确认；如果不允许，请把
-Release 设为私有，或改成首次运行时下载。
+如果以后要换模型，在仓库 **Settings → Secrets and variables → Actions → Variables**
+同时设置：
+
+- `KATAGO_MODEL_URL`
+- `KATAGO_MODEL_SHA256`
+
+两者必须成对更新，否则构建会因校验失败而停止。
 
 ## Windows 更新
 
