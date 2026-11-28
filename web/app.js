@@ -95,6 +95,17 @@
     lifeNetSummary: $('lifeNetSummary'),
     lifeNetGroups: $('lifeNetGroups'),
     lifeNetMeta: $('lifeNetMeta'),
+    tsumegoQuickBtn: $('tsumegoQuickBtn'),
+    tsumegoCard: $('tsumegoCard'),
+    tsumegoTitle: $('tsumegoTitle'),
+    tsumegoGoal: $('tsumegoGoal'),
+    tsumegoStatus: $('tsumegoStatus'),
+    tsumegoHintBtn: $('tsumegoHint'),
+    tsumegoUndoBtn: $('tsumegoUndo'),
+    tsumegoAnswerBtn: $('tsumegoAnswer'),
+    tsumegoResetBtn: $('tsumegoReset'),
+    tsumegoNextBtn: $('tsumegoNext'),
+    tsumegoExitBtn: $('tsumegoExit'),
     teacherNote: $('teacherNote'),
     sizeNote: $('sizeNote'),
     matchSize: $('matchSize'),
@@ -133,6 +144,22 @@
     moveList: $('moveList'),
     historyCount: $('historyCount'),
     saveKifuBtn: $('saveKifuBtn'),
+    kifuLibBtn: $('kifuLibBtn'),
+    kifuDialog: $('kifuDialog'),
+    kifuClose: $('kifuClose'),
+    kifuImportBtn: $('kifuImportBtn'),
+    kifuFile: $('kifuFile'),
+    kifuList: $('kifuList'),
+    kifuEmpty: $('kifuEmpty'),
+    reviewBar: $('reviewBar'),
+    reviewFirst: $('reviewFirst'),
+    reviewPrev: $('reviewPrev'),
+    reviewCounter: $('reviewCounter'),
+    reviewNext: $('reviewNext'),
+    reviewLast: $('reviewLast'),
+    reviewTitle: $('reviewTitle'),
+    reviewEval: $('reviewEval'),
+    reviewExit: $('reviewExit'),
     helpBtn: $('helpBtn'),
     helpDialog: $('helpDialog'),
     resultDialog: $('resultDialog'),
@@ -271,6 +298,25 @@
     showWeights: readNumber('yiyu.weights', 0) !== 0,
     showLifeNet: readNumber('yiyu.lifenet', 0) !== 0,
     collapsedCards: readJSON('yiyu.collapsed', {}),
+    kifuLibrary: readJSON('yiyu.kifuLibrary', []),
+    reviewMode: false,
+    reviewReturn: null,
+    reviewRecord: null,
+    reviewParsed: null,
+    reviewIndex: 0,
+    reviewTotal: 0,
+    tsumegoMode: false,
+    tsumegoReturn: null,
+    tsumegoIndex: 0,
+    tsumegoPuzzle: null,
+    tsumegoNode: null,
+    tsumegoPath: [],
+    tsumegoBusy: false,
+    tsumegoTimer: 0,
+    tsumegoSolved: false,
+    tsumegoFailed: false,
+    tsumegoHint: -1,
+    tsumegoMessage: '',
     lifeNetData: null,
     teacherMode: readNumber('yiyu.teacher', 0) !== 0,
     teacherBusy: false,
@@ -1721,6 +1767,14 @@
   }
 
   function playerMove(index) {
+    if (state.tsumegoMode) {
+      tsumegoPlayerMove(index);
+      return;
+    }
+    if (state.reviewMode) {
+      toast('复盘模式 · 用下方按钮翻手，或点「退出复盘」');
+      return;
+    }
     if (state.selfPlay || state.teaching) {
       toast(state.teaching ? '指导棋中 · 点「停止指导棋」再落子' : '自弈中 · 点「停止自弈」再落子');
       return;
@@ -1760,6 +1814,14 @@
   }
 
   function playerPass() {
+    if (state.tsumegoMode) {
+      toast('死活题不能用虚手');
+      return;
+    }
+    if (state.reviewMode) {
+      toast('复盘模式不能落子');
+      return;
+    }
     if (state.selfPlay || state.teaching) {
       toast(state.teaching ? '指导棋中 · 点「停止指导棋」再操作' : '自弈中 · 点「停止自弈」再操作');
       return;
@@ -1938,6 +2000,650 @@
     };
   }
 
+  function sgfPoint(value, size) {
+    if (!value || value === 'tt') return -1;
+    if (value.length < 2) return -1;
+    const x = value.charCodeAt(0) - 97;
+    const y = value.charCodeAt(1) - 97;
+    if (x < 0 || y < 0 || x >= size || y >= size) return -1;
+    return y * size + x;
+  }
+
+  function parseSGF(text) {
+    let pos = 0;
+    const src = String(text || '').replace(/^\uFEFF/, '');
+    function skip() {
+      while (pos < src.length && /\s/.test(src[pos])) pos++;
+    }
+    function value() {
+      if (src[pos] !== '[') throw new Error('SGF 属性缺少 [');
+      pos++;
+      let out = '';
+      while (pos < src.length) {
+        const ch = src[pos++];
+        if (ch === '\\') {
+          if (pos < src.length) out += src[pos++];
+        } else if (ch === ']') {
+          return out;
+        } else {
+          out += ch;
+        }
+      }
+      throw new Error('SGF 属性没有闭合');
+    }
+    function node() {
+      const props = {};
+      skip();
+      while (pos < src.length && /[A-Za-z]/.test(src[pos])) {
+        const idMatch = /^[A-Za-z]+/.exec(src.slice(pos));
+        const id = idMatch ? idMatch[0] : src[pos++];
+        pos += id.length;
+        const values = [];
+        skip();
+        while (src[pos] === '[') {
+          values.push(value());
+          skip();
+        }
+        props[id] = values;
+      }
+      return props;
+    }
+    function tree() {
+      skip();
+      if (src[pos] !== '(') throw new Error('SGF 必须以 ( 开始');
+      pos++;
+      skip();
+      const nodes = [];
+      while (src[pos] === ';') {
+        pos++;
+        nodes.push(node());
+        skip();
+      }
+      let first = null;
+      while (src[pos] === '(') {
+        const sub = tree();
+        if (!first) first = sub;
+        skip();
+      }
+      if (src[pos] !== ')') throw new Error('SGF 括号没有闭合');
+      pos++;
+      return { nodes: nodes, first: first };
+    }
+    function flatten(t) {
+      let list = t.nodes.slice();
+      if (t.first) list = list.concat(flatten(t.first));
+      return list;
+    }
+    const root = tree();
+    const nodes = flatten(root);
+    if (!nodes.length) throw new Error('SGF 里没有节点');
+    const head = nodes[0];
+    const sizeValue = (head.SZ && head.SZ[0]) || '19';
+    const size = Number(String(sizeValue).split(':')[0]);
+    if (size !== 9 && size !== 13 && size !== 19) throw new Error('只支持 9 / 13 / 19 路 SGF');
+    const defaultKomi = size === 19 ? 7.5 : 6.5;
+    const komiValue = head.KM && head.KM[0];
+    const komi = Number.isFinite(Number(komiValue)) ? Number(komiValue) : defaultKomi;
+    const blackSetup = [];
+    const whiteSetup = [];
+    const moves = [];
+    for (const n of nodes) {
+      (n.AB || []).forEach(function (v) {
+        const index = sgfPoint(v, size);
+        if (index >= 0) blackSetup.push(index);
+      });
+      (n.AW || []).forEach(function (v) {
+        const index = sgfPoint(v, size);
+        if (index >= 0) whiteSetup.push(index);
+      });
+      const color = n.B ? 'B' : n.W ? 'W' : '';
+      if (color) {
+        const raw = (n.B || n.W || [''])[0];
+        moves.push({
+          color: color,
+          index: sgfPoint(raw, size),
+          pass: !raw || raw === 'tt' || sgfPoint(raw, size) < 0,
+          comment: (n.C && n.C[0]) || '',
+        });
+      }
+    }
+    let startTurn = (head.PL && head.PL[0] === 'W') ? 'W' : 'B';
+    if (moves.length) startTurn = moves[0].color;
+    return {
+      size: size,
+      komi: komi,
+      startTurn: startTurn,
+      setupBlack: blackSetup,
+      setupWhite: whiteSetup,
+      moves: moves,
+      name: (head.GN && head.GN[0]) || '',
+      blackName: (head.PB && head.PB[0]) || '',
+      whiteName: (head.PW && head.PW[0]) || '',
+      result: (head.RE && head.RE[0]) || '',
+      date: (head.DT && head.DT[0]) || '',
+      comment: (head.C && head.C[0]) || '',
+    };
+  }
+
+  function makeKifuId() {
+    return 'k' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+  }
+
+  function addKifuToLibrary(sgf, name, parsed) {
+    if (!Array.isArray(state.kifuLibrary)) state.kifuLibrary = [];
+    const p = parsed || parseSGF(sgf);
+    const record = {
+      id: makeKifuId(),
+      name: String(name || p.name || '未命名棋谱').replace(/\.sgf$/i, ''),
+      sgf: String(sgf),
+      size: p.size,
+      komi: p.komi,
+      moves: p.moves.length,
+      result: p.result || '',
+      blackName: p.blackName || '',
+      whiteName: p.whiteName || '',
+      importedAt: new Date().toISOString(),
+    };
+    state.kifuLibrary.unshift(record);
+    state.kifuLibrary = state.kifuLibrary.slice(0, 40);
+    writeJSON('yiyu.kifuLibrary', state.kifuLibrary);
+    renderKifuLibrary();
+    return record;
+  }
+
+  function renderKifuLibrary() {
+    if (!els.kifuList) return;
+    const list = Array.isArray(state.kifuLibrary) ? state.kifuLibrary : [];
+    if (!list.length) {
+      els.kifuList.replaceChildren();
+      if (els.kifuEmpty) els.kifuEmpty.hidden = false;
+      return;
+    }
+    if (els.kifuEmpty) els.kifuEmpty.hidden = true;
+    const rows = list.map(function (record) {
+      const row = document.createElement('div');
+      row.className = 'kifu-row';
+      row.dataset.id = record.id;
+      const main = document.createElement('div');
+      main.className = 'kifu-row-main';
+      const title = document.createElement('strong');
+      title.textContent = record.name || '未命名棋谱';
+      const meta = document.createElement('small');
+      meta.textContent = record.size + ' 路 · ' + record.moves + ' 手 · ' +
+        (record.result ? record.result + ' · ' : '') +
+        new Date(record.importedAt).toLocaleDateString();
+      main.appendChild(title);
+      main.appendChild(meta);
+      const open = document.createElement('button');
+      open.type = 'button';
+      open.className = 'kifu-open';
+      open.textContent = '复盘';
+      const del = document.createElement('button');
+      del.type = 'button';
+      del.className = 'kifu-delete';
+      del.textContent = '删除';
+      row.appendChild(main);
+      row.appendChild(open);
+      row.appendChild(del);
+      return row;
+    });
+    els.kifuList.replaceChildren.apply(els.kifuList, rows);
+  }
+
+  function openKifuDialog() {
+    renderKifuLibrary();
+    if (typeof els.kifuDialog.showModal === 'function') els.kifuDialog.showModal();
+  }
+
+  function loadKifuRecord(record) {
+    if (!record) return;
+    let parsed;
+    try {
+      parsed = parseSGF(record.sgf);
+    } catch (error) {
+      toast('棋谱解析失败：' + error.message);
+      return;
+    }
+    closeDialog(els.kifuDialog);
+    enterReview(record, parsed);
+  }
+
+  function enterReview(record, parsed) {
+    if (state.tsumegoMode) exitTsumego();
+    closeAdvice();
+    if (!state.reviewMode) state.reviewReturn = state.game.clone();
+    if (state.selfPlay) stopSelfPlay(true);
+    if (state.teaching) stopTeaching(true);
+    cancelActive();
+    state.training = false;
+    state.reviewMode = true;
+    state.reviewRecord = record;
+    state.reviewParsed = parsed;
+    state.reviewTotal = parsed.moves.length;
+    state.reviewIndex = 0;
+    applyReviewGame(0);
+  }
+
+  function applyReviewGame(index) {
+    if (!state.reviewParsed) return;
+    const p = state.reviewParsed;
+    const target = Math.max(0, Math.min(state.reviewTotal, Number(index) || 0));
+    const g = new Go.Game(p.size);
+    g.komi = p.komi;
+    if (p.setupBlack.length || p.setupWhite.length) {
+      g.setupPosition(p.setupBlack, p.setupWhite, p.startTurn === 'W' ? Go.WHITE : Go.BLACK);
+    } else {
+      g.turn = p.startTurn === 'W' ? Go.WHITE : Go.BLACK;
+    }
+    for (let i = 0; i < target; i++) {
+      const move = p.moves[i];
+      const result = g.play(move.pass ? -1 : move.index, move.color === 'B' ? Go.BLACK : Go.WHITE);
+      if (!result.ok) break;
+    }
+    const oldSize = state.boardSize;
+    state.game = g;
+    state.boardSize = g.size;
+    state.reviewIndex = target;
+    state.handicapPoints = [];
+    state.lastResult = null;
+    state.thinking = false;
+    state.hintLoading = false;
+    state.recs = [];
+    state.recStats = null;
+    state.anim = null;
+    state.hover = -1;
+    state.evalHistory = [];
+    clearKataEvalQueue();
+    hideWinrateHover(true);
+    if (oldSize !== g.size) buildIntersections();
+    render();
+    window.requestAnimationFrame(measureBoard);
+  }
+
+  function goToReview(index) {
+    if (!state.reviewMode) return;
+    applyReviewGame(index);
+  }
+
+  function exitReview() {
+    if (!state.reviewMode) return;
+    const backup = state.reviewReturn;
+    state.reviewMode = false;
+    state.reviewRecord = null;
+    state.reviewParsed = null;
+    state.reviewTotal = 0;
+    state.reviewIndex = 0;
+    state.reviewReturn = null;
+    if (backup) {
+      state.game = backup;
+      state.boardSize = backup.size;
+      buildIntersections();
+      state.evalHistory = [];
+      clearKataEvalQueue();
+      hideWinrateHover(true);
+      render();
+      window.requestAnimationFrame(measureBoard);
+      toast('已退出复盘');
+    } else {
+      resetGame(state.boardSize, true);
+    }
+  }
+
+  function renderReviewBar() {
+    if (!els.reviewBar) return;
+    els.reviewBar.hidden = !state.reviewMode;
+    if (!state.reviewMode) return;
+    els.reviewCounter.textContent = state.reviewIndex + ' / ' + state.reviewTotal;
+    els.reviewTitle.textContent = state.reviewRecord ? state.reviewRecord.name : '复盘';
+    const score = state.game.score();
+    const diff = score.blackTotal - score.whiteTotal;
+    const win = estimateWinrate(score, state.game.size, Go.emptyCount(state.game.board), state.reviewIndex);
+    els.reviewEval.textContent = '目差 ' + (diff >= 0 ? '+' : '') + diff.toFixed(1) +
+      ' · 黑胜率 ' + Math.round(win * 100) + '% · 本地估算';
+    els.reviewFirst.disabled = state.reviewIndex <= 0;
+    els.reviewPrev.disabled = state.reviewIndex <= 0;
+    els.reviewNext.disabled = state.reviewIndex >= state.reviewTotal;
+    els.reviewLast.disabled = state.reviewIndex >= state.reviewTotal;
+  }
+
+  const TSUMEGO_SIZE = 19;
+  const TSUMEGO_PUZZLES = [
+    {
+      id: 'capture-two',
+      title: '白先 · 提掉黑两子',
+      goal: '提掉 D4、E4 的黑两子',
+      player: 'W',
+      black: ['D4', 'E4'],
+      white: ['D3', 'E3', 'D5', 'E5', 'C4'],
+      tree: { player: 'F4', reply: '', next: null },
+      wrongReply: 'F4',
+      goalType: 'capture',
+      targets: ['D4', 'E4'],
+    },
+    {
+      id: 'capture-three',
+      title: '黑先 · 提掉白三子',
+      goal: '提掉 C4、D4、E4 的白三子',
+      player: 'B',
+      black: ['C3', 'D3', 'E3', 'C5', 'D5', 'E5', 'B4'],
+      white: ['C4', 'D4', 'E4'],
+      tree: { player: 'F4', reply: '', next: null },
+      wrongReply: 'F4',
+      goalType: 'capture',
+      targets: ['C4', 'D4', 'E4'],
+    },
+    {
+      id: 'capture-corner-four',
+      title: '白先 · 提掉角上黑四子',
+      goal: '提掉 A1、B1、A2、B2 的黑四子',
+      player: 'W',
+      black: ['A1', 'B1', 'A2', 'B2'],
+      white: ['A3', 'B3', 'C1'],
+      tree: { player: 'C2', reply: '', next: null },
+      wrongReply: 'C2',
+      goalType: 'capture',
+      targets: ['A1', 'B1', 'A2', 'B2'],
+    },
+    {
+      id: 'live-straight-three',
+      title: '黑先 · 直三做活',
+      goal: '让黑棋做出两只眼',
+      player: 'B',
+      black: ['A2', 'B2', 'C2', 'D1', 'D2'],
+      white: ['A3', 'B3', 'C3', 'E2'],
+      tree: { player: 'B1', reply: '', next: null },
+      wrongReply: 'B1',
+      goalType: 'two-eyes',
+      targets: ['A2', 'B2', 'C2'],
+    },
+  ];
+
+  function tsumegoIndexes(list) {
+    return (list || []).map(function (text) { return Go.indexFromCoord(text, TSUMEGO_SIZE); });
+  }
+
+  function tsumegoGoalMet(puzzle, game) {
+    if (puzzle.goalType === 'capture') {
+      return tsumegoIndexes(puzzle.targets).every(function (index) {
+        return index < 0 || game.board[index] === Go.EMPTY;
+      });
+    }
+    if (puzzle.goalType === 'two-eyes') {
+      const targets = tsumegoIndexes(puzzle.targets);
+      if (!targets.length) return false;
+      const group = game.group(targets[0]);
+      if (!group.stones.length) return true;
+      const color = game.board[targets[0]];
+      let eyes = 0;
+      for (const lib of group.liberties) {
+        if (game.isEye(lib, color)) eyes++;
+      }
+      return eyes >= 2;
+    }
+    return false;
+  }
+
+  function tsumegoGame(puzzle) {
+    const g = new Go.Game(TSUMEGO_SIZE);
+    g.setupPosition(
+      tsumegoIndexes(puzzle.black),
+      tsumegoIndexes(puzzle.white),
+      puzzle.player === 'B' ? Go.BLACK : Go.WHITE
+    );
+    return g;
+  }
+
+  function renderTsumego() {
+    if (!els.tsumegoCard) return;
+    els.tsumegoCard.hidden = !state.tsumegoMode;
+    if (!state.tsumegoMode) return;
+    const puzzle = state.tsumegoPuzzle;
+    if (!puzzle) return;
+    els.tsumegoTitle.textContent = puzzle.title;
+    els.tsumegoGoal.textContent = (puzzle.player === 'B' ? '黑先' : '白先') + ' · ' + puzzle.goal;
+    els.tsumegoStatus.textContent = state.tsumegoMessage ||
+      (state.tsumegoSolved ? '完成。' : state.tsumegoFailed ? '这一步没有达到目标，可以悔棋或重来。' : '轮到你了。');
+    els.tsumegoStatus.classList.toggle('is-ok', !!state.tsumegoSolved);
+    els.tsumegoStatus.classList.toggle('is-bad', !!state.tsumegoFailed);
+    els.tsumegoHintBtn.disabled = state.tsumegoBusy || state.tsumegoSolved;
+    els.tsumegoUndoBtn.disabled = state.tsumegoBusy || !state.tsumegoPath.length;
+    els.tsumegoAnswerBtn.disabled = state.tsumegoBusy;
+    els.tsumegoResetBtn.disabled = state.tsumegoBusy;
+    els.tsumegoNextBtn.disabled = state.tsumegoBusy;
+    els.tsumegoExitBtn.disabled = false;
+  }
+
+  function setupTsumegoGame(index) {
+    state.tsumegoIndex = ((Number(index) || 0) % TSUMEGO_PUZZLES.length + TSUMEGO_PUZZLES.length) % TSUMEGO_PUZZLES.length;
+    const puzzle = TSUMEGO_PUZZLES[state.tsumegoIndex];
+    const g = tsumegoGame(puzzle);
+    state.tsumegoPuzzle = puzzle;
+    state.tsumegoNode = puzzle.tree;
+    state.tsumegoPath = [];
+    state.tsumegoBusy = false;
+    state.tsumegoSolved = false;
+    state.tsumegoFailed = false;
+    state.tsumegoHint = -1;
+    state.tsumegoMessage = '轮到你了。';
+    window.clearTimeout(state.tsumegoTimer);
+    state.tsumegoTimer = 0;
+    state.game = g;
+    state.boardSize = TSUMEGO_SIZE;
+    state.handicapPoints = [];
+    state.lastResult = null;
+    state.thinking = false;
+    state.recs = [];
+    state.recStats = null;
+    state.anim = null;
+    state.hover = -1;
+    state.evalHistory = [];
+    clearKataEvalQueue();
+    hideWinrateHover(true);
+    buildIntersections();
+    render();
+    window.requestAnimationFrame(measureBoard);
+  }
+
+  function enterTsumego(index) {
+    if (state.reviewMode) exitReview();
+    closeAdvice();
+    if (!state.tsumegoMode) state.tsumegoReturn = state.game.clone();
+    if (state.selfPlay) stopSelfPlay(true);
+    if (state.teaching) stopTeaching(true);
+    cancelActive();
+    state.training = false;
+    state.tsumegoMode = true;
+    setupTsumegoGame(index);
+    toast('死活题：' + state.tsumegoPuzzle.title);
+  }
+
+  function exitTsumego() {
+    if (!state.tsumegoMode) return;
+    window.clearTimeout(state.tsumegoTimer);
+    state.tsumegoTimer = 0;
+    state.tsumegoBusy = false;
+    const backup = state.tsumegoReturn;
+    state.tsumegoMode = false;
+    state.tsumegoReturn = null;
+    state.tsumegoPuzzle = null;
+    state.tsumegoNode = null;
+    state.tsumegoPath = [];
+    state.tsumegoSolved = false;
+    state.tsumegoFailed = false;
+    state.tsumegoHint = -1;
+    if (backup) {
+      state.game = backup;
+      state.boardSize = backup.size;
+      buildIntersections();
+      state.evalHistory = [];
+      clearKataEvalQueue();
+      hideWinrateHover(true);
+      render();
+      window.requestAnimationFrame(measureBoard);
+      toast('已退出死活题');
+    } else {
+      resetGame(state.boardSize, true);
+    }
+  }
+
+  function finishTsumegoNode(node) {
+    state.tsumegoHint = -1;
+    if (node && node.next) {
+      state.tsumegoNode = node.next;
+      state.tsumegoMessage = '轮到你了。';
+      state.tsumegoBusy = false;
+      render();
+      return;
+    }
+    state.tsumegoNode = null;
+    state.tsumegoBusy = false;
+    const ok = tsumegoGoalMet(state.tsumegoPuzzle, state.game);
+    state.tsumegoSolved = ok;
+    state.tsumegoFailed = !ok;
+    if (ok) {
+      state.tsumegoMessage = state.tsumegoPuzzle.goalType === 'capture' ? '提子成功。' : '做活成功。';
+      toast('过关：' + state.tsumegoPuzzle.title);
+    } else {
+      state.tsumegoMessage = '棋形还没有达到目标，可以悔棋或重来。';
+    }
+    render();
+  }
+
+  function scheduleTsumegoReply(entry, node) {
+    if (!node || !node.reply) {
+      finishTsumegoNode(node);
+      return;
+    }
+    const reply = Go.indexFromCoord(node.reply, TSUMEGO_SIZE);
+    if (reply < 0) {
+      finishTsumegoNode(node);
+      return;
+    }
+    state.tsumegoBusy = true;
+    state.tsumegoMessage = '对手应手…';
+    render();
+    state.tsumegoTimer = window.setTimeout(function () {
+      state.tsumegoBusy = false;
+      const aiColor = state.tsumegoPuzzle.player === 'B' ? Go.WHITE : Go.BLACK;
+      const play = state.game.play(reply, aiColor);
+      if (play.ok) entry.replyMove = reply;
+      finishTsumegoNode(node);
+    }, 360);
+  }
+
+  function tsumegoPlayerMove(index) {
+    if (!state.tsumegoMode || state.tsumegoBusy || state.tsumegoSolved) return;
+    const puzzle = state.tsumegoPuzzle;
+    const node = state.tsumegoNode;
+    if (!puzzle || !node) return;
+    const expected = Go.indexFromCoord(node.player, TSUMEGO_SIZE);
+    if (index !== expected) {
+      const play = state.game.play(index, puzzle.player === 'B' ? Go.BLACK : Go.WHITE);
+      if (!play.ok) {
+        toast('这一手不能下');
+        return;
+      }
+      state.tsumegoFailed = true;
+      state.tsumegoMessage = '这一步不是正解，对手会反击。';
+      const wrongEntry = { node: node, playerMove: index, replyMove: -1, nextNode: node };
+      state.tsumegoPath.push(wrongEntry);
+      if (puzzle.wrongReply) {
+        const reply = Go.indexFromCoord(puzzle.wrongReply, TSUMEGO_SIZE);
+        if (reply >= 0 && state.game.board[reply] === Go.EMPTY) {
+          const aiColor = puzzle.player === 'B' ? Go.WHITE : Go.BLACK;
+          const aiPlay = state.game.play(reply, aiColor);
+          if (aiPlay.ok) wrongEntry.replyMove = reply;
+        }
+      }
+      render();
+      return;
+    }
+    const play = state.game.play(index, puzzle.player === 'B' ? Go.BLACK : Go.WHITE);
+    if (!play.ok) {
+      toast('这一手不能下');
+      return;
+    }
+    const entry = { node: node, playerMove: index, replyMove: -1, nextNode: node.next || null };
+    state.tsumegoPath.push(entry);
+    state.tsumegoMessage = '正解。';
+    render();
+    scheduleTsumegoReply(entry, node);
+  }
+
+  function rebuildTsumego() {
+    const puzzle = state.tsumegoPuzzle;
+    const g = tsumegoGame(puzzle);
+    for (const entry of state.tsumegoPath) {
+      g.play(entry.playerMove, puzzle.player === 'B' ? Go.BLACK : Go.WHITE);
+      if (entry.replyMove >= 0) {
+        g.play(entry.replyMove, puzzle.player === 'B' ? Go.WHITE : Go.BLACK);
+      }
+    }
+    state.game = g;
+    state.tsumegoSolved = false;
+    state.tsumegoFailed = false;
+    state.tsumegoHint = -1;
+    state.tsumegoMessage = '轮到你了。';
+    render();
+  }
+
+  function tsumegoUndo() {
+    if (state.tsumegoBusy) return;
+    window.clearTimeout(state.tsumegoTimer);
+    state.tsumegoTimer = 0;
+    if (!state.tsumegoPath.length) {
+      state.tsumegoMessage = '已经在起点。';
+      render();
+      return;
+    }
+    const removed = state.tsumegoPath.pop();
+    state.tsumegoNode = removed.node;
+    rebuildTsumego();
+  }
+
+  function tsumegoReset() {
+    window.clearTimeout(state.tsumegoTimer);
+    state.tsumegoTimer = 0;
+    state.tsumegoBusy = false;
+    setupTsumegoGame(state.tsumegoIndex);
+  }
+
+  function tsumegoAnswer() {
+    if (state.tsumegoBusy) return;
+    window.clearTimeout(state.tsumegoTimer);
+    state.tsumegoTimer = 0;
+    setupTsumegoGame(state.tsumegoIndex);
+    let node = state.tsumegoPuzzle.tree;
+    while (node) {
+      const player = Go.indexFromCoord(node.player, TSUMEGO_SIZE);
+      const p = state.game.play(player, state.tsumegoPuzzle.player === 'B' ? Go.BLACK : Go.WHITE);
+      if (!p.ok) break;
+      if (node.reply) {
+        const reply = Go.indexFromCoord(node.reply, TSUMEGO_SIZE);
+        if (reply >= 0) state.game.play(reply, state.tsumegoPuzzle.player === 'B' ? Go.WHITE : Go.BLACK);
+      }
+      node = node.next;
+    }
+    const ok = tsumegoGoalMet(state.tsumegoPuzzle, state.game);
+    state.tsumegoSolved = ok;
+    state.tsumegoFailed = !ok;
+    state.tsumegoMessage = ok ? '答案已演示。' : '答案没有达到目标，请检查题目。';
+    state.tsumegoNode = null;
+    render();
+  }
+
+  function tsumegoHint() {
+    if (!state.tsumegoNode || state.tsumegoBusy) return;
+    state.tsumegoHint = Go.indexFromCoord(state.tsumegoNode.player, TSUMEGO_SIZE);
+    state.tsumegoMessage = '提示：金色菱形是要点。';
+    render();
+  }
+
+  function nextTsumego() {
+    if (state.tsumegoBusy) return;
+    setupTsumegoGame(state.tsumegoIndex + 1);
+  }
+
   async function saveKifu(manual) {
     const g = state.game;
     if (!g.history.length && !state.handicapPoints.length) {
@@ -1948,6 +2654,7 @@
     const stamp = new Date().toISOString().replace(/[-:TZ.]/g, '').slice(0, 14);
     const name = 'yiyu-' + g.size + 'p-' + stamp + (state.training ? '-xiaoyu' : '') + '.sgf';
     try {
+      addKifuToLibrary(sgf, name, parseSGF(sgf));
       const response = await fetch(KATAGO_API + '/api/kifu/save', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -2046,6 +2753,23 @@
   }
 
   function resetGame(size, silent) {
+    window.clearTimeout(state.tsumegoTimer);
+    state.tsumegoTimer = 0;
+    state.tsumegoMode = false;
+    state.tsumegoReturn = null;
+    state.tsumegoPuzzle = null;
+    state.tsumegoNode = null;
+    state.tsumegoPath = [];
+    state.tsumegoBusy = false;
+    state.tsumegoSolved = false;
+    state.tsumegoFailed = false;
+    state.tsumegoHint = -1;
+    state.reviewMode = false;
+    state.reviewReturn = null;
+    state.reviewRecord = null;
+    state.reviewParsed = null;
+    state.reviewIndex = 0;
+    state.reviewTotal = 0;
     cancelActive();
     window.clearTimeout(state.selfPlayTimer);
     state.selfPlayTimer = 0;
@@ -2111,6 +2835,14 @@
   function requestBoardSize(size) {
     size = Number(size);
     if (size !== 9 && size !== 13 && size !== 19) return;
+    if (state.tsumegoMode) {
+      toast('先退出死活题，再切换棋盘大小');
+      return;
+    }
+    if (state.reviewMode) {
+      toast('先退出复盘，再切换棋盘大小');
+      return;
+    }
     if (size === state.boardSize) return;
     if (state.selfPlay) stopSelfPlay(true);
     if (state.teaching) stopTeaching(true);
@@ -2844,10 +3576,12 @@
     renderAdvice();
     renderScoring();
     renderHistory();
+    renderReviewBar();
     syncEvalHistory();
     renderPosition();
     renderWinrate();
     renderLifeNet();
+    renderTsumego();
     renderWeightsPanel();
     updateCellLabels();
     drawBoard();
@@ -2870,6 +3604,45 @@
     els.aiPlayerCard.classList.toggle('is-active', aiTurn || state.thinking || state.selfPlay || (state.teaching && g.turn === AI));
     els.turnStone.classList.toggle('is-white', aiTurn || state.thinking || ((state.selfPlay || state.teaching) && g.turn === AI));
     els.statusDot.className = 'status-dot';
+
+    if (state.tsumegoMode) {
+      const puzzle = state.tsumegoPuzzle;
+      els.statusDot.classList.add('is-waiting');
+      els.statusEyebrow.textContent = 'TSUMEGO';
+      els.statusTitle.textContent = puzzle ? puzzle.title : '死活题';
+      els.statusSub.textContent = puzzle ? (puzzle.player === 'B' ? '黑先' : '白先') + ' · ' + puzzle.goal : '';
+      els.scoreHint.textContent = state.tsumegoSolved ? '完成' : state.tsumegoFailed ? '未达成' : '答题中';
+      els.aiMeta.textContent = '内置题 · 第 ' + (state.tsumegoIndex + 1) + ' / ' + TSUMEGO_PUZZLES.length + ' 题';
+      els.humanMeta.textContent = '提示 / 悔棋 / 看答案';
+      els.capturesText.textContent = g.captures[HUMAN] + ' / ' + g.captures[AI];
+      els.humanCaptureCount.textContent = String(g.captures[HUMAN]);
+      els.aiCaptureCount.textContent = String(g.captures[AI]);
+      els.moveNumberText.textContent = String(g.history.length);
+      els.hintBtn.disabled = true;
+      els.passBtn.disabled = true;
+      els.undoBtn.disabled = true;
+      els.hintBtn.classList.remove('is-loading');
+      return;
+    }
+
+    if (state.reviewMode) {
+      els.statusDot.classList.add('is-over');
+      els.statusEyebrow.textContent = 'REVIEW';
+      els.statusTitle.textContent = state.reviewRecord ? state.reviewRecord.name : '复盘';
+      els.statusSub.textContent = '第 ' + state.reviewIndex + ' / ' + state.reviewTotal + ' 手 · 只读';
+      els.scoreHint.textContent = '复盘模式';
+      els.aiMeta.textContent = '只读';
+      els.humanMeta.textContent = '用下方按钮翻手';
+      els.capturesText.textContent = g.captures[HUMAN] + ' / ' + g.captures[AI];
+      els.humanCaptureCount.textContent = String(g.captures[HUMAN]);
+      els.aiCaptureCount.textContent = String(g.captures[AI]);
+      els.moveNumberText.textContent = String(state.reviewIndex);
+      els.hintBtn.disabled = true;
+      els.passBtn.disabled = true;
+      els.undoBtn.disabled = true;
+      els.hintBtn.classList.remove('is-loading');
+      return;
+    }
 
     if (phase === 'scoring') {
       const score = g.score();
@@ -3058,7 +3831,7 @@
   }
 
   function renderScoring() {
-    const scoring = state.game.phase === 'scoring';
+    const scoring = state.game.phase === 'scoring' && !state.reviewMode && !state.tsumegoMode;
     els.scoringCard.hidden = !scoring;
     if (!scoring) return;
     const score = state.game.score();
@@ -3561,6 +4334,28 @@
     }
   }
 
+  function drawTsumegoHint(ctx, margin, cell, size) {
+    if (!state.tsumegoMode || state.tsumegoHint < 0) return;
+    const i = state.tsumegoHint;
+    if (i < 0 || i >= size * size) return;
+    const x = margin + (i % size) * cell;
+    const y = margin + Math.floor(i / size) * cell;
+    const r = cell * 0.36;
+    ctx.save();
+    ctx.beginPath();
+    ctx.moveTo(x, y - r);
+    ctx.lineTo(x + r, y);
+    ctx.lineTo(x, y + r);
+    ctx.lineTo(x - r, y);
+    ctx.closePath();
+    ctx.strokeStyle = 'rgba(249, 211, 130, 0.95)';
+    ctx.lineWidth = Math.max(1.5, cell * 0.06);
+    ctx.stroke();
+    ctx.fillStyle = 'rgba(249, 211, 130, 0.12)';
+    ctx.fill();
+    ctx.restore();
+  }
+
   function drawBoard(now) {
     const view = state.view;
     if (!view) return;
@@ -3638,7 +4433,7 @@
       }
     }
 
-    if (state.showLifeNet && state.lifeNetData) {
+    if (state.showLifeNet && state.lifeNetData && !state.tsumegoMode) {
       drawControlDiamonds(ctx, margin, cell, size);
     }
 
@@ -3683,7 +4478,7 @@
       }
     }
 
-    if (state.showLifeNet && state.lifeNetData) {
+    if (state.showLifeNet && state.lifeNetData && !state.tsumegoMode) {
       drawLifeNetGroupLabels(ctx, margin, cell, size);
     }
 
@@ -3695,6 +4490,8 @@
       ctx.fillStyle = g.board[g.lastMove] === HUMAN ? 'rgba(245, 238, 218, 0.92)' : 'rgba(23, 27, 22, 0.9)';
       ctx.fill();
     }
+
+    drawTsumegoHint(ctx, margin, cell, size);
 
     if (state.hover >= 0 && g.phase === 'scoring' && g.board[state.hover]) {
       const group = g.group(state.hover);
@@ -3978,6 +4775,7 @@
       { key: 'winrate', selector: '.winrate-card', header: '.winrate-head', label: '胜率走势' },
       { key: 'lifenet', selector: '#lifeNetCard', header: '.lifenet-head', label: '死活顾问' },
       { key: 'training', selector: '#trainingCard', header: '.training-head', label: '训练小隅' },
+      { key: 'tsumego', selector: '#tsumegoCard', header: '.tsumego-head', label: '死活题' },
       { key: 'scoring', selector: '#scoringCard', header: '.scoring-head', label: '数子' },
       { key: 'history', selector: '.history-card', header: '.history-head', label: '棋谱' },
     ];
@@ -4060,6 +4858,52 @@
 
     els.territoryToggle.addEventListener('click', toggleTerritory);
     els.saveKifuBtn.addEventListener('click', function () { saveKifu(true); });
+    els.kifuLibBtn.addEventListener('click', openKifuDialog);
+    els.kifuClose.addEventListener('click', function () { closeDialog(els.kifuDialog); });
+    els.kifuImportBtn.addEventListener('click', function () { els.kifuFile.click(); });
+    els.kifuFile.addEventListener('change', async function () {
+      const file = els.kifuFile.files && els.kifuFile.files[0];
+      if (!file) return;
+      try {
+        const text = await file.text();
+        const parsed = parseSGF(text);
+        const record = addKifuToLibrary(text, file.name, parsed);
+        els.kifuFile.value = '';
+        closeDialog(els.kifuDialog);
+        enterReview(record, parsed);
+        toast('已导入 ' + file.name);
+      } catch (error) {
+        els.kifuFile.value = '';
+        toast('导入失败：' + error.message);
+      }
+    });
+    els.kifuList.addEventListener('click', function (event) {
+      const row = event.target.closest('.kifu-row');
+      if (!row) return;
+      const record = (state.kifuLibrary || []).find(function (item) { return item.id === row.dataset.id; });
+      if (!record) return;
+      if (event.target.closest('.kifu-open')) {
+        loadKifuRecord(record);
+      } else if (event.target.closest('.kifu-delete')) {
+        if (!window.confirm('删除「' + record.name + '」？')) return;
+        state.kifuLibrary = (state.kifuLibrary || []).filter(function (item) { return item.id !== record.id; });
+        writeJSON('yiyu.kifuLibrary', state.kifuLibrary);
+        renderKifuLibrary();
+        toast('已删除棋谱');
+      }
+    });
+    els.reviewFirst.addEventListener('click', function () { goToReview(0); });
+    els.reviewPrev.addEventListener('click', function () { goToReview(state.reviewIndex - 1); });
+    els.reviewNext.addEventListener('click', function () { goToReview(state.reviewIndex + 1); });
+    els.reviewLast.addEventListener('click', function () { goToReview(state.reviewTotal); });
+    els.reviewExit.addEventListener('click', exitReview);
+    els.tsumegoQuickBtn.addEventListener('click', function () { enterTsumego(state.tsumegoMode ? state.tsumegoIndex : 0); });
+    els.tsumegoExitBtn.addEventListener('click', exitTsumego);
+    els.tsumegoHintBtn.addEventListener('click', tsumegoHint);
+    els.tsumegoUndoBtn.addEventListener('click', tsumegoUndo);
+    els.tsumegoAnswerBtn.addEventListener('click', tsumegoAnswer);
+    els.tsumegoResetBtn.addEventListener('click', tsumegoReset);
+    els.tsumegoNextBtn.addEventListener('click', nextTsumego);
     els.selfPlayQuickBtn.addEventListener('click', function () {
       if (state.teaching) stopTeaching();
       else stopSelfPlay();
@@ -4195,8 +5039,40 @@
       if (event.metaKey || event.ctrlKey || event.altKey) return;
       const tag = event.target && event.target.tagName;
       if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
-      if (els.helpDialog.open || els.resultDialog.open || els.newDialog.open) return;
+      if (els.helpDialog.open || els.resultDialog.open || els.newDialog.open || (els.kifuDialog && els.kifuDialog.open)) return;
       const key = event.key.toLowerCase();
+      if (state.tsumegoMode) {
+        if (key === 'h') {
+          event.preventDefault();
+          tsumegoHint();
+        } else if (key === 'z') {
+          event.preventDefault();
+          tsumegoUndo();
+        } else if (key === 'escape') {
+          event.preventDefault();
+          exitTsumego();
+        }
+        return;
+      }
+      if (state.reviewMode) {
+        if (key === 'arrowleft') {
+          event.preventDefault();
+          goToReview(state.reviewIndex - 1);
+        } else if (key === 'arrowright') {
+          event.preventDefault();
+          goToReview(state.reviewIndex + 1);
+        } else if (key === 'home') {
+          event.preventDefault();
+          goToReview(0);
+        } else if (key === 'end') {
+          event.preventDefault();
+          goToReview(state.reviewTotal);
+        } else if (key === 'escape') {
+          event.preventDefault();
+          exitReview();
+        }
+        return;
+      }
       if (key === 'h') {
         event.preventDefault();
         requestHint();

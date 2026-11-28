@@ -88,6 +88,21 @@
         <span class="board-foot-note" id="boardRuleNote">中国规则 · 黑贴 6.5 目</span>
       </div>
 
+      <div class="review-bar" id="reviewBar" hidden>
+        <div class="review-nav">
+          <button id="reviewFirst" type="button" aria-label="第一手">«</button>
+          <button id="reviewPrev" type="button" aria-label="上一手">‹</button>
+          <span id="reviewCounter">0 / 0</span>
+          <button id="reviewNext" type="button" aria-label="下一手">›</button>
+          <button id="reviewLast" type="button" aria-label="最后一手">»</button>
+        </div>
+        <div class="review-meta">
+          <strong id="reviewTitle">复盘</strong>
+          <small id="reviewEval">本地估算</small>
+        </div>
+        <button class="review-exit" id="reviewExit" type="button">退出复盘</button>
+      </div>
+
       <div class="position-strip">
         <div class="live-score" id="liveScore" title="按中国规则实时估算：棋子 + 围住的空点 + 贴目">
           <span class="live-side"><i class="mini-stone black"></i>黑 <b id="liveBlack">0.0</b></span>
@@ -97,6 +112,7 @@
         </div>
         <div class="position-actions">
           <button class="territory-toggle life-net-quick" id="lifeNetQuickBtn" type="button" aria-pressed="false">死活</button>
+          <button class="territory-toggle tsumego-quick" id="tsumegoQuickBtn" type="button">死活题</button>
           <button class="territory-toggle self-play-quick" id="selfPlayQuickBtn" type="button" hidden>停止自弈</button>
           <button class="territory-toggle" id="territoryToggle" type="button" aria-pressed="false">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12s3.5-6 9-6 9 6 9 6-3.5 6-9 6-9-6-9-6Z"/><circle cx="12" cy="12" r="2.4"/></svg>
@@ -239,6 +255,26 @@
           <p class="lifenet-note" id="lifeNetMeta">实验模型 · 仅作参考，不参与落子</p>
         </section>
 
+        <section class="tsumego-card" id="tsumegoCard" hidden>
+          <div class="section-head tsumego-head">
+            <div>
+              <span class="eyebrow muted-eyebrow">TSUMEGO</span>
+              <h2 id="tsumegoTitle">死活题</h2>
+            </div>
+            <button class="tsumego-exit" id="tsumegoExit" type="button">退出</button>
+          </div>
+          <p class="tsumego-goal" id="tsumegoGoal">黑先 · 做活</p>
+          <p class="tsumego-status" id="tsumegoStatus">轮到你了</p>
+          <div class="tsumego-actions">
+            <button id="tsumegoHint" type="button">提示</button>
+            <button id="tsumegoUndo" type="button">悔棋</button>
+            <button id="tsumegoAnswer" type="button">看答案</button>
+            <button id="tsumegoReset" type="button">重来</button>
+            <button id="tsumegoNext" type="button">下一题</button>
+          </div>
+          <p class="tsumego-note">内置题 · 不计入小隅训练和等级</p>
+        </section>
+
         <button class="training-toggle" id="trainingToggle" type="button" aria-expanded="false">
           <span class="training-mark" id="trainingMark" aria-hidden="true">隅</span>
           <span class="training-copy">
@@ -353,6 +389,7 @@
             </div>
             <div class="history-actions">
               <span class="section-note" id="historyCount">0 手</span>
+              <button class="history-save" id="kifuLibBtn" type="button" title="导入或打开棋谱">棋谱库</button>
               <button class="history-save" id="saveKifuBtn" type="button" title="保存到 go/exports">存棋谱</button>
             </div>
           </div>
@@ -466,7 +503,17 @@
         <article>
           <span class="help-num">17</span>
           <h3>收起卡片</h3>
-          <p>状态、胜率、死活、训练、数子、棋谱卡片右上角的圆形箭头都可以收起；收起状态会记在浏览器里。难度卡用右上角箭头，推荐卡用「×」。</p>
+          <p>状态、胜率、死活、训练、死活题、数子、棋谱卡片右上角的圆形箭头都可以收起；收起状态会记在浏览器里。难度卡用右上角箭头，推荐卡用「×」。</p>
+        </article>
+        <article>
+          <span class="help-num">18</span>
+          <h3>棋谱库与复盘</h3>
+          <p>棋谱卡点「棋谱库」可以导入 .sgf，也可以打开已保存的棋谱。进入复盘后用棋盘下方的按钮或方向键逐手翻看，复盘只读，不会改动当前对局。</p>
+        </article>
+        <article>
+          <span class="help-num">19</span>
+          <h3>死活题</h3>
+          <p>点棋盘下方「死活题」：19 路内置题，轮到你时点交叉点作答；提示会显示金色菱形，答错会看到对手反击，可以悔棋、重来或看答案。死活题不写入小隅训练和等级。</p>
         </article>
       </div>
 
@@ -509,6 +556,25 @@
         <button class="btn btn-ghost" id="resultReview" type="button">回退复盘</button>
       </div>
       <button class="result-browse" id="resultBrowse" type="button">先看看棋盘</button>
+    </div>
+  </dialog>
+
+  <dialog class="modal kifu-dialog" id="kifuDialog" aria-labelledby="kifuTitle">
+    <div class="modal-card kifu-card">
+      <div class="modal-head">
+        <div>
+          <span class="eyebrow">KIFU LIBRARY</span>
+          <h2 id="kifuTitle">棋谱库与复盘</h2>
+        </div>
+        <button class="close-btn" id="kifuClose" type="button" aria-label="关闭">×</button>
+      </div>
+      <div class="kifu-import-row">
+        <button class="btn btn-primary" id="kifuImportBtn" type="button">导入 SGF</button>
+        <input id="kifuFile" type="file" accept=".sgf,application/x-go-sgf,text/plain" hidden>
+        <span>支持 SGF；导入后进入复盘模式</span>
+      </div>
+      <div class="kifu-list" id="kifuList"></div>
+      <p class="kifu-empty" id="kifuEmpty">还没有导入棋谱。先导入一个 .sgf 文件。</p>
     </div>
   </dialog>
 

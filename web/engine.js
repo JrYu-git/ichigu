@@ -248,6 +248,32 @@
       this.positionSet.add(key);
     }
 
+    setupPosition(blackPoints, whitePoints, turn) {
+      this.board.fill(EMPTY);
+      this.handicap = [];
+      for (const index of blackPoints || []) {
+        if (index >= 0 && index < this.geo.n) this.board[index] = BLACK;
+      }
+      for (const index of whitePoints || []) {
+        if (index >= 0 && index < this.geo.n) this.board[index] = WHITE;
+      }
+      this.turn = turn === WHITE ? WHITE : BLACK;
+      this.koPoint = -1;
+      this.captures = [0, 0, 0];
+      this.passes = 0;
+      this.moveNumber = 1;
+      this.lastMove = -1;
+      this.history = [];
+      this.positionKeys = [];
+      this.positionSet = new Set();
+      this.dead.clear();
+      this.phase = 'playing';
+      this.result = null;
+      const key = boardKey(this.board, this.turn);
+      this.positionKeys.push(key);
+      this.positionSet.add(key);
+    }
+
     clone() {
       const g = new Game(this.size);
       g.board = this.board.slice();

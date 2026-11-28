@@ -3490,3 +3490,288 @@ kbd {
   font-size: 7.5px;
   letter-spacing: 0.03em;
 }
+
+/* ---------- 棋谱复盘 / 棋谱库 ---------- */
+
+.review-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin: 0 0 9px;
+  padding: 8px 10px;
+  border: 1px solid rgba(240, 209, 150, 0.18);
+  border-radius: 8px;
+  background: linear-gradient(135deg, rgba(240, 209, 150, 0.07), rgba(242, 233, 214, 0.015));
+}
+
+.review-nav {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.review-nav button,
+.review-exit {
+  min-width: 25px;
+  height: 25px;
+  padding: 0 6px;
+  border: 1px solid rgba(240, 209, 150, 0.2);
+  border-radius: 5px;
+  background: rgba(242, 233, 214, 0.035);
+  color: var(--gold-bright);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.review-nav button:hover,
+.review-exit:hover {
+  border-color: rgba(240, 209, 150, 0.48);
+  background: rgba(240, 209, 150, 0.1);
+}
+
+.review-nav button:disabled {
+  opacity: 0.28;
+  cursor: default;
+}
+
+#reviewCounter {
+  min-width: 54px;
+  color: var(--text-soft);
+  font-size: 10px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.review-meta {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  text-align: center;
+}
+
+.review-meta strong {
+  overflow: hidden;
+  color: var(--gold-bright);
+  font-family: var(--serif);
+  font-size: 12px;
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.review-meta small {
+  overflow: hidden;
+  color: var(--muted-2);
+  font-size: 8px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.review-exit {
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.kifu-card {
+  width: min(560px, 94vw);
+}
+
+.kifu-import-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 10px 0 12px;
+}
+
+.kifu-import-row span {
+  color: var(--muted-2);
+  font-size: 8px;
+}
+
+.kifu-import-row .btn {
+  flex: 0 0 auto;
+  padding: 8px 12px;
+  font-size: 10px;
+}
+
+.kifu-list {
+  display: flex;
+  max-height: min(430px, 52vh);
+  flex-direction: column;
+  gap: 6px;
+  overflow: auto;
+}
+
+.kifu-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 10px;
+  border: 1px solid rgba(240, 209, 150, 0.12);
+  border-radius: 7px;
+  background: rgba(242, 233, 214, 0.022);
+}
+
+.kifu-row-main {
+  min-width: 0;
+}
+
+.kifu-row-main strong,
+.kifu-row-main small {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.kifu-row-main strong {
+  color: var(--text-soft);
+  font-family: var(--serif);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.kifu-row-main small {
+  margin-top: 2px;
+  color: var(--muted-2);
+  font-size: 8px;
+}
+
+.kifu-row button {
+  padding: 5px 8px;
+  border: 1px solid rgba(240, 209, 150, 0.18);
+  border-radius: 4px;
+  background: transparent;
+  color: var(--gold-bright);
+  font: inherit;
+  font-size: 9px;
+  cursor: pointer;
+}
+
+.kifu-row button:hover {
+  border-color: rgba(240, 209, 150, 0.45);
+  background: rgba(240, 209, 150, 0.08);
+}
+
+.kifu-row .kifu-delete {
+  color: var(--muted-2);
+}
+
+.kifu-empty {
+  margin: 10px 0;
+  color: var(--muted-2);
+  font-size: 9px;
+  line-height: 1.6;
+}
+
+@media (max-width: 900px) {
+  .review-bar {
+    flex-wrap: wrap;
+  }
+
+  .review-meta {
+    order: 3;
+    flex-basis: 100%;
+    text-align: left;
+  }
+
+  .kifu-import-row {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+}
+
+/* ---------- 死活题 ---------- */
+
+.tsumego-quick {
+  color: var(--gold-bright);
+}
+
+.tsumego-card {
+  padding: 15px 17px 13px;
+  border-color: rgba(195, 105, 72, 0.22);
+  background:
+    radial-gradient(circle at 100% 0%, rgba(195, 105, 72, 0.08), transparent 42%),
+    linear-gradient(145deg, rgba(242, 233, 214, 0.035), rgba(242, 233, 214, 0.012));
+}
+
+.tsumego-head {
+  margin-bottom: 8px;
+}
+
+.tsumego-exit {
+  padding: 5px 9px;
+  border: 1px solid rgba(240, 209, 150, 0.18);
+  border-radius: 4px;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: 9px;
+  cursor: pointer;
+}
+
+.tsumego-exit:hover {
+  border-color: rgba(240, 209, 150, 0.45);
+  color: var(--gold-bright);
+}
+
+.tsumego-goal {
+  margin: 0 0 4px;
+  color: var(--gold-bright);
+  font-family: var(--serif);
+  font-size: 14px;
+}
+
+.tsumego-status {
+  min-height: 17px;
+  margin: 0 0 9px;
+  color: var(--muted);
+  font-size: 9px;
+  line-height: 1.6;
+}
+
+.tsumego-status.is-ok {
+  color: #91cbb0;
+}
+
+.tsumego-status.is-bad {
+  color: #d99b82;
+}
+
+.tsumego-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.tsumego-actions button {
+  padding: 6px 9px;
+  border: 1px solid rgba(240, 209, 150, 0.18);
+  border-radius: 5px;
+  background: rgba(242, 233, 214, 0.025);
+  color: var(--text-soft);
+  font: inherit;
+  font-size: 9px;
+  cursor: pointer;
+}
+
+.tsumego-actions button:hover {
+  border-color: rgba(240, 209, 150, 0.45);
+  color: var(--gold-bright);
+}
+
+.tsumego-actions button:disabled {
+  opacity: 0.3;
+  cursor: default;
+}
+
+.tsumego-note {
+  margin: 9px 0 0;
+  color: var(--muted-2);
+  font-size: 8px;
+}
