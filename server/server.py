@@ -98,42 +98,45 @@ class KataGoEngine:
             self.starting = True
             self.error = ""
             self.ready = False
-            if not KATAGO_DIR.exists():
-                raise KataGoError("找不到 katago 目录")
-            if not KATAGO_EXE.exists():
-                raise KataGoError("找不到 KataGo 可执行文件: " + str(KATAGO_EXE))
-            if not MODEL.exists():
-                raise KataGoError("找不到模型文件: " + str(MODEL))
-            log("正在加载 KataGo / " + MODEL.name + " ...")
-            self.line_queue = queue.Queue()
-            self.proc = subprocess.Popen(
-                [
-                    str(KATAGO_EXE),
-                    "gtp",
-                    "-model",
-                    str(MODEL),
-                    "-config",
-                    str(CONFIG),
-                ],
-                cwd=str(KATAGO_DIR),
-                stdin=subprocess.PIPE,
-                stdout=subprocess.PIPE,
-                stderr=subprocess.PIPE,
-                text=True,
-                bufsize=1,
-                creationflags=(subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0),
-            )
-            threading.Thread(target=self._drain_stdout, name="katago-stdout", daemon=True).start()
-            threading.Thread(target=self._drain_stderr, name="katago-stderr", daemon=True).start()
             try:
-                version = self.command("version", timeout=45)
-                self.version = version.strip()
-                log("KataGo 已就绪: " + self.version)
-                self.ready = True
-            except Exception:
-                self.ready = False
-                raise
+                if not KATAGO_DIR.exists():
+                    raise KataGoError("找不到 katago 目录")
+                if not KATAGO_EXE.exists():
+                    raise KataGoError("找不到 KataGo 可执行文件: " + str(KATAGO_EXE))
+                if not MODEL.exists():
+                    raise KataGoError("找不到模型文件: " + str(MODEL))
+                log("正在加载 KataGo / " + MODEL.name + " ...")
+                self.line_queue = queue.Queue()
+                self.proc = subprocess.Popen(
+                    [
+                        str(KATAGO_EXE),
+                        "gtp",
+                        "-model",
+                        str(MODEL),
+                        "-config",
+                        str(CONFIG),
+                    ],
+                    cwd=str(KATAGO_DIR),
+                    stdin=subprocess.PIPE,
+                    stdout=subprocess.PIPE,
+                    stderr=subprocess.PIPE,
+                    text=True,
+                    bufsize=1,
+                    creationflags=(subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0),
+                )
+                threading.Thread(target=self._drain_stdout, name="katago-stdout", daemon=True).start()
+                threading.Thread(target=self._drain_stderr, name="katago-stderr", daemon=True).start()
+                try:
+                    version = self.command("version", timeout=45)
+                    self.version = version.strip()
+                    log("KataGo 已就绪: " + self.version)
+                    self.ready = True
+                except Exception:
+                    self.ready = False
+                    raise
             finally:
+                # 关键：前置检查/Popen/握手任何一步失败，都必须清掉 starting，
+                # 否则前端会永远显示“引擎加载中”。
                 self.starting = False
 
     def _drain_stdout(self) -> None:

@@ -90,6 +90,10 @@ Windows 包内包含：
 - 更新包必须校验 SHA256；更高安全要求可给 `version.json` 增加签名。
 - 只从本仓库 Release 下载，不跟随 fork。
 
+## Changelog
+
+见 [CHANGELOG.md](CHANGELOG.md)。
+
 ## License
 
 本项目代码使用 MIT。KataGo、模型、Python 和 KataGo 依赖库的许可见

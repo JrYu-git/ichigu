@@ -1,12 +1,15 @@
-[CmdletBinding()]
+﻿[CmdletBinding()]
 param(
     [switch]$Apply,
     [switch]$Yes,
-    [string]$ConfigPath = (Join-Path $PSScriptRoot 'update-config.json')
+    [string]$ConfigPath = ''
 )
 
 $ErrorActionPreference = 'Stop'
 $Root = $PSScriptRoot
+if ([string]::IsNullOrWhiteSpace($ConfigPath)) {
+    $ConfigPath = Join-Path $Root 'update-config.json'
+}
 
 function Write-Step {
     param([string]$Message)

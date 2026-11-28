@@ -1,12 +1,15 @@
-[CmdletBinding()]
+﻿[CmdletBinding()]
 param(
-    [string]$ConfigPath = (Join-Path $PSScriptRoot 'update-config.json'),
+    [string]$ConfigPath = '',
     [switch]$Quiet,
     [switch]$Notify
 )
 
 $ErrorActionPreference = 'Stop'
 try { [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12 } catch { }
+if ([string]::IsNullOrWhiteSpace($ConfigPath)) {
+    $ConfigPath = Join-Path $PSScriptRoot 'update-config.json'
+}
 
 function Write-Info {
     param([string]$Message)

@@ -14,6 +14,10 @@ for f in "$KATAGO_BIN_DIR/katago-opencl.exe" "$KATAGO_BIN_DIR/katago-eigen.exe" 
     exit 2
   fi
 done
+if ! ls "$KATAGO_BIN_DIR"/*.dll >/dev/null 2>&1; then
+  echo "缺少 KataGo 运行库 DLL: $KATAGO_BIN_DIR/*.dll" >&2
+  exit 2
+fi
 
 WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT
@@ -26,6 +30,7 @@ cp "$ROOT/katago/configs/gtp.cfg" "$PKG/katago/configs/"
 cp "$ROOT/katago/NOTICE.md" "$ROOT/katago/LICENSE" "$ROOT/katago/NETWORK_LICENSE.md" "$PKG/katago/"
 cp -R "$ROOT/windows/." "$PKG/"
 cp "$KATAGO_BIN_DIR/katago-opencl.exe" "$KATAGO_BIN_DIR/katago-eigen.exe" "$PKG/katago/bin/"
+cp "$KATAGO_BIN_DIR"/*.dll "$PKG/katago/bin/"
 cp "$KATAGO_MODEL" "$PKG/katago/models/"
 cp -R "$PYTHON_DIR" "$PKG/runtime/python"
 cp "$ROOT/VERSION" "$PKG/VERSION"

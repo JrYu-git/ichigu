@@ -33,7 +33,7 @@ YiyuGo-Windows-<日期>/
 ```text
 check-update.bat   只检查，有新版本会写 update-state.json / 弹通知
 update.bat         下载、校验、备份、替换、健康检查、失败回滚
-install-update-task.bat  注册计划任务：登录时 + 每天 10:00 检查
+install-update-task.bat  注册计划任务：每天 10:00 检查
 ```
 
 默认不会静默自动安装；更新前会让你确认。

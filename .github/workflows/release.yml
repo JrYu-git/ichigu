@@ -50,6 +50,9 @@ jobs:
           echo "074485cf150c38aa3bb14ac9f54f2952ffefbceb44673709bbb8a83650bf95d6  $WORK/katago-eigen.zip" | sha256sum -c -
           unzip -p "$WORK/katago-eigen.zip" katago.exe > "$PKG/katago/bin/katago-eigen.exe"
 
+          # KataGo 的 Windows exe 依赖同目录下的 DLL；只取 exe 会导致 0xC0000135。
+          unzip -j -o "$WORK/katago-opencl.zip" '*.dll' -d "$PKG/katago/bin"
+
           echo "== Model =="
           MODEL_NAME="kata1-b18c384nbt-s9996604416-d4316597426.bin.gz"
           curl -L --fail -o "$PKG/katago/models/$MODEL_NAME" "$MODEL_URL"
