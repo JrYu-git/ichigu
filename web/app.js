@@ -270,6 +270,7 @@
     pendingSparring: false,
     showWeights: readNumber('yiyu.weights', 0) !== 0,
     showLifeNet: readNumber('yiyu.lifenet', 0) !== 0,
+    collapsedCards: readJSON('yiyu.collapsed', {}),
     lifeNetData: null,
     teacherMode: readNumber('yiyu.teacher', 0) !== 0,
     teacherBusy: false,
@@ -3968,6 +3969,58 @@
     if (on && !silent) tone(520, 0.08, 0, 0.025, 'sine');
   }
 
+  function setupCollapsibleCards() {
+    const saved = state.collapsedCards && typeof state.collapsedCards === 'object'
+      ? state.collapsedCards
+      : {};
+    const defs = [
+      { key: 'status', selector: '#statusCard', header: '.status-top', label: '状态卡' },
+      { key: 'winrate', selector: '.winrate-card', header: '.winrate-head', label: '胜率走势' },
+      { key: 'lifenet', selector: '#lifeNetCard', header: '.lifenet-head', label: '死活顾问' },
+      { key: 'training', selector: '#trainingCard', header: '.training-head', label: '训练小隅' },
+      { key: 'scoring', selector: '#scoringCard', header: '.scoring-head', label: '数子' },
+      { key: 'history', selector: '.history-card', header: '.history-head', label: '棋谱' },
+    ];
+    for (const def of defs) {
+      const card = document.querySelector(def.selector);
+      if (!card || card.dataset.collapseReady === '1') continue;
+      const header = card.querySelector(def.header);
+      if (!header) continue;
+      card.dataset.collapseReady = '1';
+      const body = document.createElement('div');
+      body.className = 'card-collapse-body';
+      body.id = 'collapse-body-' + def.key;
+      while (header.nextSibling) body.appendChild(header.nextSibling);
+      card.appendChild(body);
+
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'card-collapse-btn';
+      button.setAttribute('aria-controls', body.id);
+      button.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>';
+      header.appendChild(button);
+
+      const apply = function (collapsed, persist) {
+        card.classList.toggle('is-collapsed', collapsed);
+        body.hidden = collapsed;
+        button.setAttribute('aria-expanded', String(!collapsed));
+        button.title = (collapsed ? '展开' : '收起') + def.label;
+        button.setAttribute('aria-label', button.title);
+        if (persist) {
+          saved[def.key] = collapsed;
+          state.collapsedCards = saved;
+          writeJSON('yiyu.collapsed', saved);
+        }
+      };
+      card._collapseApply = apply;
+      button.addEventListener('click', function (event) {
+        event.stopPropagation();
+        apply(body.hidden ? false : true, true);
+      });
+      apply(!!saved[def.key], false);
+    }
+  }
+
   /* ---------- 事件绑定 ---------- */
 
   function bindEvents() {
@@ -4170,6 +4223,7 @@
 
   function init() {
     buildIntersections();
+    setupCollapsibleCards();
     bindEvents();
     state.worker = createWorker();
     setSound(state.sound, true);

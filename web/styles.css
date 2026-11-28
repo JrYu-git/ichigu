@@ -861,6 +861,48 @@ body.is-muted .sound-off {
   pointer-events: none;
 }
 
+.card-collapse-btn {
+  display: grid;
+  flex: 0 0 auto;
+  width: 23px;
+  height: 23px;
+  padding: 0;
+  place-items: center;
+  border: 1px solid rgba(240, 209, 150, 0.16);
+  border-radius: 50%;
+  background: rgba(242, 233, 214, 0.025);
+  color: var(--muted);
+  cursor: pointer;
+  transition: border-color 0.18s, color 0.18s, background 0.18s;
+}
+
+.card-collapse-btn:hover,
+.card-collapse-btn:focus-visible {
+  border-color: rgba(240, 209, 150, 0.42);
+  background: rgba(240, 209, 150, 0.08);
+  color: var(--gold-bright);
+  outline: none;
+}
+
+.card-collapse-btn svg {
+  width: 13px;
+  height: 13px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  transition: transform 0.2s var(--ease);
+}
+
+.is-collapsed .card-collapse-btn svg {
+  transform: rotate(-90deg);
+}
+
+.card-collapse-body[hidden] {
+  display: none !important;
+}
+
 .status-top {
   display: flex;
   align-items: center;
@@ -2395,7 +2437,7 @@ kbd {
   margin: 7px 0 5px;
 }
 
-.scoring-card > p {
+.scoring-card .card-collapse-body > p {
   margin: 0;
   color: var(--muted);
   font-size: 10px;
