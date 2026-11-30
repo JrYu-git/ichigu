@@ -3775,3 +3775,181 @@ kbd {
   color: var(--muted-2);
   font-size: 8px;
 }
+
+/* ---------- 死活题题库 ---------- */
+
+.tsumego-head-actions {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.tsumego-library-card {
+  width: min(760px, 95vw);
+}
+
+.tsumego-library-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+  margin: 10px 0 8px;
+}
+
+.tsumego-library-controls input,
+.tsumego-library-controls select {
+  min-width: 0;
+  padding: 7px 9px;
+  border: 1px solid rgba(240, 209, 150, 0.18);
+  border-radius: 5px;
+  outline: none;
+  background: rgba(16, 25, 19, 0.72);
+  color: var(--text-soft);
+  font: inherit;
+  font-size: 9px;
+}
+
+.tsumego-library-controls input {
+  flex: 1 1 160px;
+}
+
+.tsumego-library-controls select {
+  flex: 0 1 auto;
+  max-width: 180px;
+}
+
+.tsumego-library-controls input:focus,
+.tsumego-library-controls select:focus {
+  border-color: rgba(240, 209, 150, 0.46);
+}
+
+.tsumego-library-summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 8px;
+  color: var(--muted-2);
+  font-size: 8px;
+}
+
+.tsumego-library-summary b {
+  color: var(--gold-bright);
+  font-weight: 500;
+}
+
+.tsumego-library-list {
+  display: grid;
+  max-height: min(480px, 54vh);
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+  overflow: auto;
+  padding-right: 2px;
+}
+
+.tsumego-item {
+  display: grid;
+  grid-template-columns: 28px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 9px;
+  border: 1px solid rgba(240, 209, 150, 0.12);
+  border-radius: 6px;
+  background: rgba(242, 233, 214, 0.02);
+  color: var(--text-soft);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.tsumego-item:hover,
+.tsumego-item:focus-visible {
+  border-color: rgba(240, 209, 150, 0.4);
+  background: rgba(240, 209, 150, 0.06);
+  outline: none;
+}
+
+.tsumego-item.is-solved {
+  border-color: rgba(98, 186, 152, 0.28);
+}
+
+.tsumego-item-no {
+  display: grid;
+  width: 25px;
+  height: 25px;
+  place-items: center;
+  border: 1px solid rgba(240, 209, 150, 0.2);
+  border-radius: 50%;
+  color: var(--muted-2);
+  font-size: 8px;
+  font-variant-numeric: tabular-nums;
+}
+
+.tsumego-item.is-solved .tsumego-item-no {
+  border-color: rgba(98, 186, 152, 0.45);
+  color: #91cbb0;
+}
+
+.tsumego-item-main {
+  min-width: 0;
+}
+
+.tsumego-item-main strong,
+.tsumego-item-main small {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tsumego-item-main strong {
+  color: var(--text-soft);
+  font-family: var(--serif);
+  font-size: 11px;
+  font-weight: 500;
+}
+
+.tsumego-item-main small {
+  margin-top: 2px;
+  color: var(--muted-2);
+  font-size: 8px;
+}
+
+.tsumego-item-meta {
+  color: var(--muted-2);
+  font-size: 8px;
+  white-space: nowrap;
+}
+
+.tsumego-item.is-solved .tsumego-item-meta {
+  color: #91cbb0;
+}
+
+.tsumego-library-empty {
+  margin: 14px 0;
+  color: var(--muted-2);
+  font-size: 9px;
+  text-align: center;
+}
+
+.tsumego-library-license {
+  margin: 10px 0 0;
+  color: var(--muted-2);
+  font-size: 7.5px;
+  line-height: 1.5;
+}
+
+@media (max-width: 700px) {
+  .tsumego-library-list {
+    grid-template-columns: 1fr;
+  }
+
+  .tsumego-library-controls input,
+  .tsumego-library-controls select {
+    max-width: none;
+    flex-basis: 100%;
+  }
+}
+
+.tsumego-dialog {
+  max-width: 800px;
+}

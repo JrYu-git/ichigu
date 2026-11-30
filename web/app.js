@@ -106,6 +106,16 @@
     tsumegoResetBtn: $('tsumegoReset'),
     tsumegoNextBtn: $('tsumegoNext'),
     tsumegoExitBtn: $('tsumegoExit'),
+    tsumegoLibBtn: $('tsumegoLibBtn'),
+    tsumegoDialog: $('tsumegoDialog'),
+    tsumegoLibraryClose: $('tsumegoLibraryClose'),
+    tsumegoSearch: $('tsumegoSearch'),
+    tsumegoPackFilter: $('tsumegoPackFilter'),
+    tsumegoThemeFilter: $('tsumegoThemeFilter'),
+    tsumegoStatusFilter: $('tsumegoStatusFilter'),
+    tsumegoLibrarySummary: $('tsumegoLibrarySummary'),
+    tsumegoLibraryList: $('tsumegoLibraryList'),
+    tsumegoLibraryEmpty: $('tsumegoLibraryEmpty'),
     teacherNote: $('teacherNote'),
     sizeNote: $('sizeNote'),
     matchSize: $('matchSize'),
@@ -317,6 +327,11 @@
     tsumegoFailed: false,
     tsumegoHint: -1,
     tsumegoMessage: '',
+    tsumegoPacks: [],
+    tsumegoActivePack: null,
+    tsumegoList: null,
+    tsumegoProgress: readJSON('yiyu.tsumegoProgress', {}),
+    tsumegoFilter: { pack: 'all', theme: 'all', status: 'all', query: '' },
     lifeNetData: null,
     teacherMode: readNumber('yiyu.teacher', 0) !== 0,
     teacherBusy: false,
@@ -2310,6 +2325,8 @@
   const TSUMEGO_PUZZLES = [
     {
       id: 'capture-two',
+      difficulty: '入门',
+      theme: '提子',
       title: '白先 · 提掉黑两子',
       goal: '提掉 D4、E4 的黑两子',
       player: 'W',
@@ -2322,6 +2339,8 @@
     },
     {
       id: 'capture-three',
+      difficulty: '入门',
+      theme: '提子',
       title: '黑先 · 提掉白三子',
       goal: '提掉 C4、D4、E4 的白三子',
       player: 'B',
@@ -2334,6 +2353,8 @@
     },
     {
       id: 'capture-corner-four',
+      difficulty: '入门',
+      theme: '提子',
       title: '白先 · 提掉角上黑四子',
       goal: '提掉 A1、B1、A2、B2 的黑四子',
       player: 'W',
@@ -2346,6 +2367,8 @@
     },
     {
       id: 'capture-double',
+      difficulty: '入门',
+      theme: '连续提子',
       title: '黑先 · 连续提两处白子',
       goal: '先提左边两子，再提右边两子',
       player: 'B',
@@ -2362,6 +2385,8 @@
     },
     {
       id: 'live-straight-three',
+      difficulty: '入门',
+      theme: '做活',
       title: '黑先 · 直三做活',
       goal: '让黑棋做出两只眼',
       player: 'B',
@@ -2374,11 +2399,198 @@
     },
   ];
 
+  function builtinTsumegoPack() {
+    return {
+      id: 'builtin',
+      name: '内置 5 题',
+      difficulty: '入门',
+      theme: '综合',
+      license: 'MIT',
+      source: '一隅围棋',
+      puzzles: TSUMEGO_PUZZLES,
+    };
+  }
+
+  function ensureTsumegoPacks() {
+    if (!Array.isArray(state.tsumegoPacks) || !state.tsumegoPacks.length) {
+      state.tsumegoPacks = [builtinTsumegoPack()];
+    }
+  }
+
+  async function loadTsumegoPacks() {
+    ensureTsumegoPacks();
+    try {
+      const response = await fetch('puzzles/index.json', { cache: 'no-store' });
+      if (!response.ok) throw new Error('HTTP ' + response.status);
+      const index = await response.json();
+      const packs = [builtinTsumegoPack()];
+      for (const meta of index.packs || []) {
+        const res = await fetch('puzzles/' + meta.file, { cache: 'no-store' });
+        if (!res.ok) continue;
+        const data = await res.json();
+        packs.push({
+          id: meta.id,
+          name: meta.name,
+          difficulty: meta.difficulty,
+          theme: meta.theme || '综合',
+          license: meta.license,
+          source: meta.source,
+          puzzles: (data.puzzles || []).map(function (p) {
+            return Object.assign({}, p, {
+              difficulty: p.difficulty || meta.difficulty,
+              theme: p.theme || meta.theme || '综合',
+            });
+          }),
+        });
+      }
+      state.tsumegoPacks = packs;
+      renderTsumegoLibrary();
+    } catch (error) {
+      // 静态文件打开或题包缺失时保留内置题。
+      ensureTsumegoPacks();
+    }
+  }
+
+  function tsumegoKey(pack, puzzle) {
+    return (pack ? pack.id : 'builtin') + ':' + (puzzle ? puzzle.id : '');
+  }
+
+  function isTsumegoSolved(pack, puzzle) {
+    const progress = state.tsumegoProgress || {};
+    const entry = progress[tsumegoKey(pack, puzzle)];
+    return !!(entry && entry.solved);
+  }
+
+  function markTsumegoSolved(pack, puzzle) {
+    if (!puzzle) return;
+    state.tsumegoProgress = state.tsumegoProgress && typeof state.tsumegoProgress === 'object'
+      ? state.tsumegoProgress
+      : {};
+    state.tsumegoProgress[tsumegoKey(pack, puzzle)] = {
+      solved: true,
+      at: new Date().toISOString(),
+    };
+    writeJSON('yiyu.tsumegoProgress', state.tsumegoProgress);
+  }
+
+  function tsumegoAllPackOptions() {
+    ensureTsumegoPacks();
+    return state.tsumegoPacks;
+  }
+
+  function renderTsumegoLibrary() {
+    if (!els.tsumegoLibraryList) return;
+    ensureTsumegoPacks();
+    const packs = state.tsumegoPacks;
+    const filter = state.tsumegoFilter || (state.tsumegoFilter = { pack: 'all', theme: 'all', status: 'all', query: '' });
+
+    if (els.tsumegoPackFilter) {
+      const opts = ['<option value="all">全部题包</option>'].concat(packs.map(function (pack) {
+        return '<option value="' + pack.id + '">' + pack.name + ' (' + pack.puzzles.length + ')</option>';
+      }));
+      els.tsumegoPackFilter.innerHTML = opts.join('');
+      const hasCurrent = packs.some(function (pack) { return pack.id === filter.pack; });
+      els.tsumegoPackFilter.value = hasCurrent ? filter.pack : 'all';
+    }
+    if (els.tsumegoThemeFilter) {
+      const themes = ['all'];
+      for (const pack of packs) {
+        for (const puzzle of pack.puzzles) {
+          const theme = puzzle.theme || '综合';
+          if (themes.indexOf(theme) < 0) themes.push(theme);
+        }
+      }
+      const current = filter.theme || 'all';
+      els.tsumegoThemeFilter.innerHTML = themes.map(function (theme) {
+        return '<option value="' + theme + '">' + (theme === 'all' ? '全部题材' : theme) + '</option>';
+      }).join('');
+      els.tsumegoThemeFilter.value = themes.indexOf(current) >= 0 ? current : 'all';
+    }
+
+    const query = String(filter.query || '').trim().toLowerCase();
+    const rows = [];
+    let total = 0;
+    let solved = 0;
+    for (const pack of packs) {
+      const selectedPack = filter.pack === 'all' || pack.id === filter.pack;
+      for (let i = 0; i < pack.puzzles.length; i++) {
+        const puzzle = pack.puzzles[i];
+        const isSolved = isTsumegoSolved(pack, puzzle);
+        if (selectedPack) {
+          total++;
+          if (isSolved) solved++;
+        }
+        if (!selectedPack) continue;
+        if (filter.theme !== 'all' && (puzzle.theme || '综合') !== filter.theme) continue;
+        if (filter.status === 'solved' && !isSolved) continue;
+        if (filter.status === 'unsolved' && isSolved) continue;
+        if (query) {
+          const haystack = (puzzle.title + ' ' + pack.name + ' ' + (puzzle.theme || '') + ' ' + puzzle.id).toLowerCase();
+          if (haystack.indexOf(query) < 0) continue;
+        }
+        rows.push({ pack: pack, puzzle: puzzle, index: i, solved: isSolved });
+      }
+    }
+
+    if (els.tsumegoLibrarySummary) {
+      els.tsumegoLibrarySummary.innerHTML =
+        '显示 <b>' + rows.length + '</b> 题 · ' +
+        (filter.pack === 'all' ? '全库' : '本包') + '已通过 <b>' + solved + '</b> / ' + total +
+        (filter.pack === 'all' ? '' : ' · ' + packs.filter(function (p) { return p.id === filter.pack; }).map(function (p) { return p.name; })[0]);
+    }
+    if (els.tsumegoLibraryEmpty) els.tsumegoLibraryEmpty.hidden = rows.length > 0;
+
+    const items = rows.map(function (row) {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'tsumego-item' + (row.solved ? ' is-solved' : '');
+      button.dataset.pack = row.pack.id;
+      button.dataset.index = String(row.index);
+      const no = document.createElement('span');
+      no.className = 'tsumego-item-no';
+      no.textContent = row.solved ? '✓' : String(row.index + 1).padStart(2, '0');
+      const main = document.createElement('span');
+      main.className = 'tsumego-item-main';
+      const title = document.createElement('strong');
+      title.textContent = row.puzzle.title;
+      const meta = document.createElement('small');
+      meta.textContent = row.pack.name + ' · ' + (row.puzzle.difficulty || row.pack.difficulty || '') + ' · ' + (row.puzzle.theme || '综合');
+      main.appendChild(title);
+      main.appendChild(meta);
+      const tag = document.createElement('span');
+      tag.className = 'tsumego-item-meta';
+      tag.textContent = row.solved ? '已通过' : row.puzzle.player === 'B' ? '黑先' : '白先';
+      button.appendChild(no);
+      button.appendChild(main);
+      button.appendChild(tag);
+      return button;
+    });
+    els.tsumegoLibraryList.replaceChildren.apply(els.tsumegoLibraryList, items);
+  }
+
+  function openTsumegoLibrary() {
+    ensureTsumegoPacks();
+    renderTsumegoLibrary();
+    if (typeof els.tsumegoDialog.showModal === 'function' && !els.tsumegoDialog.open) {
+      els.tsumegoDialog.showModal();
+    }
+  }
+
+  function startTsumegoFromLibrary(packId, index) {
+    const pack = tsumegoAllPackOptions().filter(function (item) { return item.id === packId; })[0];
+    if (!pack) return;
+    state.tsumegoActivePack = pack;
+    state.tsumegoList = pack.puzzles;
+    closeDialog(els.tsumegoDialog);
+    enterTsumego(index);
+  }
+
   function tsumegoIndexes(list) {
     return (list || []).map(function (text) { return Go.indexFromCoord(text, TSUMEGO_SIZE); });
   }
 
   function tsumegoGoalMet(puzzle, game) {
+    if (puzzle.goalType === 'sequence') return true;
     if (puzzle.goalType === 'capture') {
       return tsumegoIndexes(puzzle.targets).every(function (index) {
         return index < 0 || game.board[index] === Go.EMPTY;
@@ -2430,8 +2642,14 @@
   }
 
   function setupTsumegoGame(index) {
-    state.tsumegoIndex = ((Number(index) || 0) % TSUMEGO_PUZZLES.length + TSUMEGO_PUZZLES.length) % TSUMEGO_PUZZLES.length;
-    const puzzle = TSUMEGO_PUZZLES[state.tsumegoIndex];
+    ensureTsumegoPacks();
+    if (!state.tsumegoList || !state.tsumegoList.length) {
+      state.tsumegoActivePack = builtinTsumegoPack();
+      state.tsumegoList = state.tsumegoActivePack.puzzles;
+    }
+    const list = state.tsumegoList;
+    state.tsumegoIndex = ((Number(index) || 0) % list.length + list.length) % list.length;
+    const puzzle = list[state.tsumegoIndex];
     const g = tsumegoGame(puzzle);
     state.tsumegoPuzzle = puzzle;
     state.tsumegoNode = puzzle.tree;
@@ -2463,6 +2681,11 @@
   function enterTsumego(index) {
     if (state.reviewMode) exitReview();
     closeAdvice();
+    ensureTsumegoPacks();
+    if (!state.tsumegoList || !state.tsumegoList.length) {
+      state.tsumegoActivePack = builtinTsumegoPack();
+      state.tsumegoList = state.tsumegoActivePack.puzzles;
+    }
     if (!state.tsumegoMode) state.tsumegoReturn = state.game.clone();
     if (state.selfPlay) stopSelfPlay(true);
     if (state.teaching) stopTeaching(true);
@@ -2517,7 +2740,10 @@
     state.tsumegoSolved = ok;
     state.tsumegoFailed = !ok;
     if (ok) {
-      state.tsumegoMessage = state.tsumegoPuzzle.goalType === 'capture' ? '提子成功。' : '做活成功。';
+      state.tsumegoMessage = state.tsumegoPuzzle.goalType === 'sequence'
+        ? '正解。'
+        : state.tsumegoPuzzle.goalType === 'capture' ? '提子成功。' : '做活成功。';
+      markTsumegoSolved(state.tsumegoActivePack, state.tsumegoPuzzle);
       toast('过关：' + state.tsumegoPuzzle.title);
     } else {
       state.tsumegoMessage = '棋形还没有达到目标，可以悔棋或重来。';
@@ -2657,6 +2883,11 @@
 
   function nextTsumego() {
     if (state.tsumegoBusy) return;
+    if (!state.tsumegoList || state.tsumegoIndex + 1 >= state.tsumegoList.length) {
+      toast('这个题包已经到最后一题，去题库换一包');
+      openTsumegoLibrary();
+      return;
+    }
     setupTsumegoGame(state.tsumegoIndex + 1);
   }
 
@@ -3628,7 +3859,7 @@
       els.statusTitle.textContent = puzzle ? puzzle.title : '死活题';
       els.statusSub.textContent = puzzle ? (puzzle.player === 'B' ? '黑先' : '白先') + ' · ' + puzzle.goal : '';
       els.scoreHint.textContent = state.tsumegoSolved ? '完成' : state.tsumegoFailed ? '未达成' : '答题中';
-      els.aiMeta.textContent = '内置题 · 第 ' + (state.tsumegoIndex + 1) + ' / ' + TSUMEGO_PUZZLES.length + ' 题';
+      els.aiMeta.textContent = (state.tsumegoActivePack ? state.tsumegoActivePack.name : '内置题') + ' · 第 ' + (state.tsumegoIndex + 1) + ' / ' + (state.tsumegoList ? state.tsumegoList.length : 0) + ' 题';
       els.humanMeta.textContent = '提示 / 悔棋 / 看答案';
       els.capturesText.textContent = g.captures[HUMAN] + ' / ' + g.captures[AI];
       els.humanCaptureCount.textContent = String(g.captures[HUMAN]);
@@ -4913,13 +5144,36 @@
     els.reviewNext.addEventListener('click', function () { goToReview(state.reviewIndex + 1); });
     els.reviewLast.addEventListener('click', function () { goToReview(state.reviewTotal); });
     els.reviewExit.addEventListener('click', exitReview);
-    els.tsumegoQuickBtn.addEventListener('click', function () { enterTsumego(state.tsumegoMode ? state.tsumegoIndex : 0); });
+    els.tsumegoQuickBtn.addEventListener('click', openTsumegoLibrary);
     els.tsumegoExitBtn.addEventListener('click', exitTsumego);
     els.tsumegoHintBtn.addEventListener('click', tsumegoHint);
     els.tsumegoUndoBtn.addEventListener('click', tsumegoUndo);
     els.tsumegoAnswerBtn.addEventListener('click', tsumegoAnswer);
     els.tsumegoResetBtn.addEventListener('click', tsumegoReset);
     els.tsumegoNextBtn.addEventListener('click', nextTsumego);
+    els.tsumegoLibBtn.addEventListener('click', openTsumegoLibrary);
+    els.tsumegoLibraryClose.addEventListener('click', function () { closeDialog(els.tsumegoDialog); });
+    els.tsumegoPackFilter.addEventListener('change', function () {
+      state.tsumegoFilter.pack = els.tsumegoPackFilter.value;
+      renderTsumegoLibrary();
+    });
+    els.tsumegoThemeFilter.addEventListener('change', function () {
+      state.tsumegoFilter.theme = els.tsumegoThemeFilter.value;
+      renderTsumegoLibrary();
+    });
+    els.tsumegoStatusFilter.addEventListener('change', function () {
+      state.tsumegoFilter.status = els.tsumegoStatusFilter.value;
+      renderTsumegoLibrary();
+    });
+    els.tsumegoSearch.addEventListener('input', function () {
+      state.tsumegoFilter.query = els.tsumegoSearch.value;
+      renderTsumegoLibrary();
+    });
+    els.tsumegoLibraryList.addEventListener('click', function (event) {
+      const item = event.target.closest('.tsumego-item');
+      if (!item) return;
+      startTsumegoFromLibrary(item.dataset.pack, Number(item.dataset.index));
+    });
     els.selfPlayQuickBtn.addEventListener('click', function () {
       if (state.teaching) stopTeaching();
       else stopSelfPlay();
@@ -5120,6 +5374,7 @@
     state.worker = createWorker();
     setSound(state.sound, true);
     render();
+    loadTsumegoPacks();
     fetchKataGoStatus();
     window.requestAnimationFrame(measureBoard);
     if (window.ResizeObserver) {

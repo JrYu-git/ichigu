@@ -26,3 +26,14 @@ package.
 
 KataGo bundles or links several third-party libraries. See `katago/LICENSE`
 and the upstream `licenses/` directory in the KataGo distribution.
+
+## GoGameGuru Weekly Go Problems
+
+The bundled tsumego packs under `web/puzzles/ggg-*.json` are converted from
+[gogameguru/go-problems](https://github.com/gogameguru/go-problems) by An Younggil
+(8p) and David Ormerod.
+
+- License: CC BY-NC-SA 4.0
+- See `web/puzzles/LICENSE-CC-BY-NC-SA-4.0.md` and `web/puzzles/SOURCE.md`.
+- This data is non-commercial; it must be removed or separately licensed before
+  any commercial distribution.

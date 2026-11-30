@@ -261,7 +261,10 @@
               <span class="eyebrow muted-eyebrow">TSUMEGO</span>
               <h2 id="tsumegoTitle">死活题</h2>
             </div>
-            <button class="tsumego-exit" id="tsumegoExit" type="button">退出</button>
+            <div class="tsumego-head-actions">
+              <button class="tsumego-exit" id="tsumegoLibBtn" type="button">题库</button>
+              <button class="tsumego-exit" id="tsumegoExit" type="button">退出</button>
+            </div>
           </div>
           <p class="tsumego-goal" id="tsumegoGoal">黑先 · 做活</p>
           <p class="tsumego-status" id="tsumegoStatus">轮到你了</p>
@@ -513,7 +516,7 @@
         <article>
           <span class="help-num">19</span>
           <h3>死活题</h3>
-          <p>点棋盘下方「死活题」：19 路内置题，轮到你时点交叉点作答；提示会显示金色菱形，答错会看到对手反击，可以悔棋、重来或看答案。死活题不写入小隅训练和等级。</p>
+          <p>点棋盘下方「死活题」：内置 5 题 + GoGameGuru 420 题，可按题包、题材、状态筛选；轮到你时点交叉点作答，提示会显示金色菱形，答错会看到对手反击，可以悔棋、重来或看答案。死活题不写入小隅训练和等级。GoGameGuru 题包仅非商业使用。</p>
         </article>
       </div>
 
@@ -556,6 +559,32 @@
         <button class="btn btn-ghost" id="resultReview" type="button">回退复盘</button>
       </div>
       <button class="result-browse" id="resultBrowse" type="button">先看看棋盘</button>
+    </div>
+  </dialog>
+
+  <dialog class="modal tsumego-dialog" id="tsumegoDialog" aria-labelledby="tsumegoLibraryTitle">
+    <div class="modal-card tsumego-library-card">
+      <div class="modal-head">
+        <div>
+          <span class="eyebrow">TSUMEGO LIBRARY</span>
+          <h2 id="tsumegoLibraryTitle">死活题题库</h2>
+        </div>
+        <button class="close-btn" id="tsumegoLibraryClose" type="button" aria-label="关闭">×</button>
+      </div>
+      <div class="tsumego-library-controls">
+        <input id="tsumegoSearch" type="search" placeholder="搜索题号、标题" autocomplete="off">
+        <select id="tsumegoPackFilter" aria-label="题包"></select>
+        <select id="tsumegoThemeFilter" aria-label="题材"></select>
+        <select id="tsumegoStatusFilter" aria-label="状态">
+          <option value="all">全部</option>
+          <option value="unsolved">未通过</option>
+          <option value="solved">已通过</option>
+        </select>
+      </div>
+      <div class="tsumego-library-summary" id="tsumegoLibrarySummary"></div>
+      <div class="tsumego-library-list" id="tsumegoLibraryList"></div>
+      <p class="tsumego-library-empty" id="tsumegoLibraryEmpty" hidden>没有符合条件的题目。</p>
+      <p class="tsumego-library-license">GoGameGuru 题库：An Younggil 8p &amp; David Ormerod · CC BY-NC-SA 4.0 · 仅非商业使用</p>
     </div>
   </dialog>
 
