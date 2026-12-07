@@ -7,7 +7,7 @@
 - 侧栏卡片：状态、胜率、死活、训练、死活题、数子、棋谱都可收起，状态会记住
 - 棋谱：SGF 导入、棋谱库、逐手复盘
 - 死活题：5 道内置题 + 420 道 GoGameGuru 题，可按题包/题材/状态筛选，支持提示、悔棋、看答案
-- 题库许可：GoGameGuru 数据为 CC BY-NC-SA 4.0，仅非商业使用；代码仍是 MIT
+- 题库许可：GoGameGuru 数据为 CC BY-NC-SA 4.0，仅非商业使用；代码仍是 GPL-3.0
 - 高段：通过本机 KataGo 提供 1–9 段、指导棋、老师复盘、KataGo 网络胜率
 - Windows：便携式服务器，手机浏览器访问
 
@@ -97,5 +97,5 @@ Windows 包内包含：
 
 ## License
 
-本项目代码使用 MIT。KataGo、模型、Python 和 KataGo 依赖库的许可见
+本项目代码使用 GPL-3.0。KataGo、模型、Python 和 KataGo 依赖库的许可见
 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。
